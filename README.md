@@ -75,5 +75,29 @@ $env:BOARD_BROWSER_URL='http://127.0.0.1:5000'
 
 2026-12-11 검증 결과: 실제 로컬 MongoDB의 격리 DB를 사용한 API·시드·동시 쓰기·오류 경로·수정·삭제 테스트 10개와 Orca 브라우저 정상·실패 정리 테스트 2개, 총 **12개 통과**. 시드 32개를 확인했습니다. 브라우저에서 글과 댓글 작성·수정·취소·삭제, 삭제 확인창 취소, 연속 댓글 저장, 새로고침 후 보존과 삭제 유지, HTML 문자열의 텍스트 표시, 글 이동 시 댓글 초안 초기화, 모바일 가로 넘침 여부를 확인했습니다. 독립 코드 검토에서 발견한 태그 인코딩·댓글 초안·dotenv 검사 순서 문제를 수정했습니다. 배운 점은 `docs/lessons.md`에 기록했습니다.
 
-Atlas 연결은 아직 확인하지 않았습니다. AI 댓글 흐름 요약 버튼은 Day 5까지 비활성 상태입니다. 로그인 없는 로컬 데모 범위이며, 현재 서버는 `127.0.0.1`에만 바인딩해 사용합니다.
+Atlas 연결은 Day 2 후속 검증에서 확인했습니다. AI 댓글 흐름 요약 버튼은 Day 5까지 비활성 상태입니다. 로그인 없는 로컬 데모 범위이며, 현재 서버는 `127.0.0.1`에만 바인딩해 사용합니다.
+
+## Day 2 모델 호출과 검색 청크
+
+`rag.build_chunks(post)`는 게시글을 `post_id`, `revision`, `chunk_no`, `title`, `text`를 담은 청크로 변환합니다. 제목·태그 머리말은 구분자 포함 최대 120자, 청크는 머리말과 겹침 포함 최대 800자입니다. 단락과 댓글 경계에서 먼저 나누고 앞 청크의 본문·댓글 끝부분을 최대 100자 겹칩니다. 허용되는 최대 본문과 댓글은 128개 이하의 청크에 순서대로 보존합니다.
+
+`llm.embed(texts)`는 입력 순서대로 1536차원의 유한한 비영 벡터를 반환합니다. `llm.generate_json(instructions, data)`는 OpenAI Responses API의 JSON 모드에서 받은 객체를 반환합니다. `response_model=MyModel`을 키워드로 전달하면 Pydantic이 응답의 필수 필드와 타입을 엄격하게 검사합니다. 호출 실패는 `ModelError`의 `code`, `message`, `status`로 전달합니다. SDK 타임아웃은 20초이며 재시도는 SDK의 재시도 대상 오류에 대해 최대 1회입니다.
+
+OpenAI 설정은 셸 환경 변수가 저장소 루트의 `.env`보다 우선합니다. 모델 호출 시 `OPENAI_API_KEY`가 필요합니다. 생성에는 Responses API의 JSON 모드를 지원하는 `OPENAI_CHAT_MODEL`을 지정합니다. `OPENAI_EMBEDDING_MODEL`의 기본값은 1536차원 `text-embedding-3-small`입니다. 모듈 가져오기와 게시판 실행은 키 없이 가능합니다.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest tests/test_rag.py -q
+
+# 아래 블록은 실제 OpenAI 호출에 동의할 때 실행합니다.
+$env:BOARD_TEST_OPENAI='1'
+.\.venv\Scripts\python.exe -m pytest tests/test_live_llm.py -k provider -v -rs
+Remove-Item Env:BOARD_TEST_OPENAI
+```
+
+실제 공급자 테스트는 `BOARD_TEST_OPENAI=1`일 때만 실행합니다. API 키 미설정 시 두 테스트를 건너뛰며 채팅 모델만 미설정이면 생성 테스트를 건너뜁니다. 설정 후 발생한 호출 실패는 테스트 실패로 기록합니다.
+
+2026-12-11 검증 환경은 Python 3.12.10, OpenAI SDK 2.54.0, Pydantic 2.14.4입니다. 실제 OpenAI 임베딩·JSON 생성과 격리된 로컬 DB에서의 Orca 브라우저 테스트를 확인했습니다. Atlas 접속과 요약 검증의 범위는 [Day 2 검증 기록](docs/day2-verification.md)에 정리했습니다.
+
+공식 참고 문서 · [OpenAI Python SDK](https://github.com/openai/openai-python) · [임베딩](https://developers.openai.com/api/docs/guides/embeddings) · [구조화 응답과 JSON 모드](https://developers.openai.com/api/docs/guides/structured-outputs)
 

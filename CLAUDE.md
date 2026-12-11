@@ -5,8 +5,9 @@ Flask·바닐라 JS·MongoDB 기반 정글 학습 게시판이다.
 
 ## 문서
 - 요구사항·현재 API·실행 방법: `README.md`.
-- 원본 설계: 사용자가 제공한 `2026-12-11-ai-board-assistant.md`의 Day 1 및 공통 데이터 계약.
-- 현재 작업 계획: `docs/superpowers/plans/2026-12-11-day1-followup.md`.
+- 원본 설계: 사용자가 제공한 `2026-12-11-ai-board-assistant.md`의 Day 1·Day 2 및 공통 데이터 계약.
+- 현재 작업 계획: `docs/superpowers/plans/2026-12-11-day2-model-and-chunks.md`.
+- Day 1 검증 기록: `docs/superpowers/plans/2026-12-11-day1-followup.md`.
 - 배운 점: `docs/lessons.md`. 작업 전에 읽는다.
 
 ## 기본 원칙
@@ -27,7 +28,9 @@ Flask·바닐라 JS·MongoDB 기반 정글 학습 게시판이다.
 - 문서 생성: (미정). 현재 API 문서는 README에서 관리한다.
 
 ## 제약
-- 기존 팀 파일을 보존하고 Day 1 및 사용자가 요청한 수정·삭제와 디자인 변경만 다룬다.
+- 구현 검증은 Claude에게 맡긴다. 핵심 구현과 검증이 끝나면 사용자에게 결과를 보고하고 승인받은 뒤 커밋·푸시한다. 해당 변경에 대한 승인을 이미 받았으면 다시 묻지 않는다.
+- 기존 팀 파일과 Day 1 기능을 보존하고 현재 사용자가 승인한 Day 2 모델 호출·검색 문서 준비까지 다룬다.
+- LangChain은 사용하지 않는다. 검색·답변 API와 질문 화면은 Day 3, MCP는 Day 4, Agent는 Day 5 범위다.
 - 로그인 없는 로컬 데모다. 작성자별 권한 기능은 아직 없다.
 - 비밀값은 로컬 환경 또는 `.env`에만 두고 출력하거나 커밋하지 않는다.
 - 사용자가 작성한 기존 글·댓글을 검증 목적으로 수정·삭제하지 않는다.
