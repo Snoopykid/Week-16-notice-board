@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <title>AI 도우미</title>
+  </head>
+  <body>
+    <a href="/static/index.html">목록으로</a>
+    <h1>AI 도우미</h1>
+
+    <form id="question-form">
+      <p>
+        <label>
+          질문
+          <textarea name="question" rows="3" required></textarea>
+        </label>
+      </p>
+      <button class="button" type="submit">질문 보내기</button>
+    </form>
+
+    <h2>답변</h2>
+    <p id="answer" role="status" style="white-space: pre-wrap"></p>
+
+    <section id="source-section" hidden>
+      <h2>참고 게시글</h2>
+      <ul id="source-list"></ul>
+    </section>
+
+    <script>
+      const form = document.querySelector("#question-form");
+      const button = form.querySelector("button");
+      const answer = document.querySelector("#answer");
+      const sourceSection = document.querySelector("#source-section");
+      const sourceList = document.querySelector("#source-list");
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const question = new FormData(form).get("question").trim();
+        if (!question) {
+          answer.textContent = "질문을 입력해 주세요.";
+          return;
+        }
+
+        button.disabled = true;
+        answer.textContent = "관련 게시글을 찾고 답변을 만드는 중이에요.";
+        // 다음 질문에 이전 답변의 출처가 남아 보이지 않도록 먼저 비운다.
+        sourceList.replaceChildren();
+        sourceSection.hidden = true;
+
+        try {
+          // 질문을 JSON으로 보내면 Flask의 app.py에서 ask_rag()가 처리한다.
+          const response = await fetch("/api/rag/ask", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question }),
+          });
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || `HTTP ${response.status}`);
+          }
+
+          answer.textContent = result.answer;
+
+          // 참고 글의 제목은 링크로, ID는 그 옆에 표시한다.
+          for (const source of result.sources) {
+            const item = document.createElement("li");
+            const link = document.createElement("a");
+            link.href = `/static/post.html?id=${encodeURIComponent(source.id)}`;
+            link.textContent = source.title;
+            item.append(link, ` (${source.id})`);
+            sourceList.append(item);
+          }
+
+          sourceSection.hidden = result.sources.length === 0;
+        } catch (error) {
+          answer.textContent = `답변을 가져오지 못했어요. ${error.message}`;
+        } finally {
+          button.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>

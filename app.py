@@ -1,13 +1,16 @@
+import os
+import json
+
+from google.genai import errors, types
+from rag import find_relevant_chunks
+
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from flask import Flask, jsonify, request
 from pymongo import MongoClient
 
-import os
-
 from google import genai
-from google.genai import errors
 
 app = Flask(__name__)
 # Flask는 static 폴더의 HTML을 브라우저에 보내고, 아래 /api 경로의 데이터 요청도 처리한다.
@@ -134,3 +137,75 @@ def summarize_post(post_id):
         return jsonify({"error": "Gemini가 요약 텍스트를 반환하지 않았어요."}), 502
 
     return jsonify({"summary": summary})
+
+# assistant.html에서 질문을 제출하면 이 API가 검색과 답변 생성을 이어 준다.
+@app.post("/api/rag/ask")
+def ask_rag():
+    # 브라우저가 보낸 {"question": "..."}에서 질문을 읽는다.
+    data = request.get_json(silent=True)
+    question = data.get("question") if isinstance(data, dict) else None
+    if not isinstance(question, str) or not question.strip():
+        return jsonify({"error": "질문을 입력해 주세요."}), 400
+    question = question.strip()
+
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        return jsonify({"error": "Flask에 Gemini API 키를 설정해 주세요."}), 503
+
+    insufficient = {"answer": "게시판에서 답할 근거를 충분히 찾지 못했어요.", "sources": []}
+
+    try:
+        with genai.Client(api_key=api_key) as gemini:
+            # rag.py가 질문을 임베딩하고 유사도 기준으로 상위 청크를 찾는다.
+            ranked = find_relevant_chunks(question, gemini, posts.database["rag_chunks"])
+            if not ranked:
+                return jsonify(insufficient)
+
+            # 여러 조각이 같은 글에서 왔으면 출처 후보에는 글 한 편으로 모은다.
+            candidates = {chunk["post_id"]: chunk["title"] for _, chunk in ranked}
+            # 답변을 생성할 때는 질문과 함께 청크의 원문 및 글 ID를 넘긴다.
+            context = "\n\n".join(
+                f"글 ID: {chunk['post_id']}\n제목: {chunk['title']}\n본문: {chunk['text']}"
+                for _, chunk in ranked
+            )
+
+            response = gemini.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=(
+                    "게시판 자료를 근거로 질문에 한국어로 답해 주세요.\n"
+                    "답변에 실제로 사용한 글 ID만 source_ids에 넣어 주세요.\n"
+                    "자료만으로 답할 수 없으면 source_ids를 빈 배열로 주세요.\n\n"
+                    f"질문: {question}\n\n참고 자료:\n{context}"
+                ),
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_json_schema={
+                        "type": "object",
+                        "properties": {
+                            "answer": {"type": "string"},
+                            "source_ids": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                            },
+                        },
+                        "required": ["answer", "source_ids"],
+                    },
+                ),
+            )
+
+        result = json.loads(response.text or "")
+    except (errors.APIError, json.JSONDecodeError) as error:
+        app.logger.warning("RAG 요청 실패: %s", type(error).__name__)
+        return jsonify({"error": "AI 답변을 가져오지 못했어요."}), 502
+
+    # Gemini가 반환한 ID 중 실제로 검색 결과에 있었던 것만 사용한다.
+    sources = [
+        {"id": post_id, "title": candidates[post_id]}
+        for post_id in dict.fromkeys(result["source_ids"])
+        if post_id in candidates
+    ]
+    # 쓸 수 있는 답변이나 출처가 없으면 화면에 근거 부족을 표시한다.
+    if not sources or not result["answer"].strip():
+        return jsonify(insufficient)
+
+    return jsonify({"answer": result["answer"], "sources": sources})
