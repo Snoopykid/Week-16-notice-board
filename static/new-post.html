@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <title>게시글 작성</title>
+  </head>
+  <body>
+    <a href="/static/index.html">목록으로</a>
+    <h1>게시글 작성</h1>
+
+    <form id="post-form">
+      <p>
+        <label>제목 <input name="title" required /></label>
+      </p>
+      <p>
+        <label>본문 <textarea name="body" rows="6" required></textarea></label>
+      </p>
+      <p>
+        <label>태그 (쉼표로 구분) <input name="tags" /></label>
+      </p>
+      <button class="button" type="submit">저장</button>
+    </form>
+    <p id="status" role="status"></p>
+
+    <script>
+      const form = document.querySelector("#post-form");
+      const status = document.querySelector("#status");
+      const saveButton = form.querySelector("button");
+
+      form.addEventListener("submit", async (event) => {
+        // 브라우저의 기본 폼 제출을 멈추고, 저장 응답을 받을 때까지 이 화면에서 기다린다.
+        event.preventDefault();
+        saveButton.disabled = true;
+        status.textContent = "저장 중이에요.";
+
+        // 입력란의 name으로 값을 꺼내고, 쉼표로 적은 태그는 문자열 배열로 바꾼다.
+        const fields = new FormData(form);
+        const post = {
+          title: fields.get("title"),
+          body: fields.get("body"),
+          tags: fields
+            .get("tags")
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean),
+        };
+
+        try {
+          // 입력값을 JSON 문자열로 바꿔 POST 요청 본문에 담으면 app.py의 create_post()가 받는다.
+          const response = await fetch("/api/posts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(post),
+          });
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || `HTTP ${response.status}`);
+          }
+
+          // Flask가 돌려준 새 글 ID를 주소에 넣어 그 글의 상세 화면으로 이동한다.
+          window.location.href = `/static/post.html?id=${encodeURIComponent(result.id)}`;
+        } catch (error) {
+          status.textContent = `저장하지 못했어요. ${error.message}`;
+          saveButton.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>

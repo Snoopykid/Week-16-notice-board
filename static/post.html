@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <title>게시글 상세</title>
+  </head>
+  <body>
+    <a href="/static/index.html">목록으로</a>
+    <h1 id="title">게시글을 불러오는 중이에요.</h1>
+    <p id="body" style="white-space: pre-wrap"></p>
+    <section id="summary-section" hidden>
+      <h2>AI 요약</h2>
+      <button id="summary-button" class="button" type="button">
+        AI 요약하기
+      </button>
+      <p id="summary-result" role="status"></p>
+    </section>
+    <h2>댓글 <span id="comment-count"></span></h2>
+    <ul id="comments"></ul>
+    <form id="comment-form" hidden>
+      <label>
+        댓글
+        <textarea name="body" rows="3" required></textarea>
+      </label>
+      <button class="button" type="submit">댓글 저장</button>
+    </form>
+    <p id="comment-status" role="status"></p>
+
+    <script>
+      // 목록의 제목을 눌렀을 때 넘겨받은 ?id= 값을 조회·댓글 저장·요약에 공통으로 쓴다.
+      const postId = new URLSearchParams(window.location.search).get("id");
+
+      async function loadPost() {
+        const title = document.querySelector("#title");
+
+        if (!postId) {
+          title.textContent = "게시글 ID가 필요해요.";
+          return;
+        }
+
+        try {
+          // 주소창은 post.html에 둔 채, Flask의 get_post()로 글 한 편을 요청한다.
+          const response = await fetch(
+            `/api/posts/${encodeURIComponent(postId)}`,
+          );
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          // 상세 API의 응답은 글 한 편(객체)이고, 그 안의 comments에 댓글 목록(배열)이 있다.
+          const post = await response.json();
+          title.textContent = post.title;
+          document.querySelector("#body").textContent = post.body;
+          document.querySelector("#comment-count").textContent =
+            `${post.comments.length}개`;
+
+          const comments = document.querySelector("#comments");
+          for (const comment of post.comments) {
+            const item = document.createElement("li");
+            item.textContent = `${comment.author} · ${comment.body}`;
+            comments.append(item);
+          }
+          // 조회에 성공하면 처음에 숨겨 둔 댓글 입력란과 AI 요약 버튼을 함께 보여준다.
+          document.querySelector("#comment-form").hidden = false;
+          document.querySelector("#summary-section").hidden = false;
+        } catch (error) {
+          title.textContent = `글을 불러오지 못했어요. (${error.message})`;
+        }
+      }
+      const commentForm = document.querySelector("#comment-form");
+      const commentStatus = document.querySelector("#comment-status");
+      const commentButton = commentForm.querySelector("button");
+
+      commentForm.addEventListener("submit", async (event) => {
+        // 브라우저의 기본 폼 제출을 멈추고, JavaScript가 댓글 JSON을 직접 보낼 수 있게 한다.
+        event.preventDefault();
+        commentButton.disabled = true;
+        commentStatus.textContent = "저장 중이에요.";
+
+        try {
+          // 글 ID는 URL에, 입력한 댓글은 JSON 본문에 넣어 Flask의 create_comment()로 보낸다.
+          const fields = new FormData(commentForm);
+          const response = await fetch(
+            `/api/posts/${encodeURIComponent(postId)}/comments`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ body: fields.get("body") }),
+            },
+          );
+
+          if (!response.ok) {
+            const result = await response.json();
+            throw new Error(result.error || `HTTP ${response.status}`);
+          }
+
+          // 저장이 끝나면 상세 화면을 다시 열어 MongoDB에 저장된 최신 댓글 목록을 읽는다.
+          window.location.reload();
+        } catch (error) {
+          commentStatus.textContent = `댓글을 저장하지 못했어요. ${error.message}`;
+          commentButton.disabled = false;
+        }
+      });
+
+      const summaryButton = document.querySelector("#summary-button");
+      const summaryResult = document.querySelector("#summary-result");
+
+      summaryButton.addEventListener("click", async () => {
+        summaryButton.disabled = true;
+        summaryResult.textContent = "요약을 만드는 중이에요.";
+
+        try {
+          // Flask의 summarize_post()가 URL의 글 ID로 제목과 본문을 찾아 Gemini에 보낸다.
+          const response = await fetch(
+            `/api/posts/${encodeURIComponent(postId)}/summary`,
+            { method: "POST" },
+          );
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || `HTTP ${response.status}`);
+          }
+
+          // 받은 요약을 현재 화면의 결과 영역에 표시한다.
+          summaryResult.textContent = result.summary;
+        } catch (error) {
+          summaryResult.textContent = `요약을 가져오지 못했어요. ${error.message}`;
+        } finally {
+          // 성공하거나 실패한 뒤에 다시 누를 수 있도록 버튼을 활성화한다.
+          summaryButton.disabled = false;
+        }
+      });
+
+      loadPost();
+    </script>
+  </body>
+</html>

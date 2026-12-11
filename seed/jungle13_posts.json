@@ -1,0 +1,1505 @@
+[
+  {
+    "_id": "jungle13-assignment-01",
+    "id": "jungle13-assignment-01",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      1
+    ],
+    "source_week_label": "WEEK1",
+    "title": "[1주차] 와이어프레임에서 배포까지, 팀 미니 프로젝트",
+    "body": "팀이 3박 4일 동안 자유 주제의 작은 웹 서비스를 기획하고 배포한다. 첫 단계는 핵심 화면과 사용자가 누를 버튼을 와이어프레임으로 그리는 일이다. 예를 들어 로그인한 사용자가 내용을 작성하고 다시 목록에서 확인하는 흐름이라면, 그 흐름을 완성할 만큼만 화면을 잡는다.\n\n로그인과 Jinja2를 이용한 서버 사이드 렌더링은 필수다. Flask에서 요청을 처리하고 MongoDB의 데이터를 템플릿에 전달해 HTML을 만든 뒤, 팀의 EC2에서 서비스가 동작하는지 확인한다. JWT는 명세가 제시한 심화 주제다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "1주차",
+      "Flask",
+      "Jinja2",
+      "MongoDB",
+      "와이어프레임",
+      "로그인",
+      "SSR"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK1 정글 입성",
+        "url": "https://jungle-lms.krafton.com/learning/1331"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "미니 프로젝트 (화 ~ 목요일)",
+        "url": "https://jungle-lms.krafton.com/learning/1330"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-01",
+    "id": "jungle13-concept-01",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      1
+    ],
+    "source_week_label": "WEEK1",
+    "title": "[1주차] 서버 사이드 렌더링에서 Jinja2는 무엇을 할까?",
+    "body": "서버 사이드 렌더링(SSR)은 서버가 요청에 맞는 데이터를 HTML에 반영한 뒤 브라우저로 보내는 방식이다. Jinja2는 반복문과 조건문이 있는 템플릿에 Flask가 전달한 값을 채운다. 로그인 처리는 요청한 사용자를 식별하고, 렌더링은 그 사용자에게 보일 화면을 만드는 과정이다.\n\n1주차 서비스에 ‘내가 쓴 글’ 화면이 있다고 해보자. Flask가 사용자의 게시글 세 건을 조회하고, 템플릿은 각 제목을 한 줄씩 출력한다. 브라우저가 받은 HTML에 세 제목이 들어 있다면 데이터가 어느 단계에서 화면이 되었는지 확인할 수 있다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "1주차",
+      "SSR",
+      "Jinja2",
+      "Flask",
+      "HTML",
+      "템플릿"
+    ],
+    "comments": [
+      {
+        "author": "시드 예시 질문",
+        "body": "로그인이 성공하면 화면을 채울 사용자 데이터는 어디서 오나요?",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      },
+      {
+        "author": "시드 예시 답변",
+        "body": "Flask가 로그인 상태를 확인한 뒤 필요한 데이터를 조회해 Jinja2에 넘깁니다. 템플릿은 그 값을 HTML에 표시합니다.",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      }
+    ],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "미니 프로젝트 (화 ~ 목요일)",
+        "url": "https://jungle-lms.krafton.com/learning/1330"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK1 정글 입성",
+        "url": "https://jungle-lms.krafton.com/learning/1331"
+      },
+      {
+        "type": "기술 문서",
+        "title": "Flask · Rendering Templates",
+        "url": "https://flask.palletsprojects.com/en/stable/quickstart/#rendering-templates",
+        "note": "뷰의 데이터로 HTML 렌더링"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-02",
+    "id": "jungle13-assignment-02",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      2
+    ],
+    "source_week_label": "WEEK2",
+    "title": "[2주차] Python 문제 풀이로 탐색 범위와 연산 수 비교하기",
+    "body": "주어진 코드의 빈 부분을 직접 채우고 테스트를 통과시키는 개인 과제다. 배열·문자열을 순회하는 풀이에서 출발해 완전 탐색, 재귀, 백트래킹, 정렬, 이분 탐색을 연습한다. 스택·큐·연결 리스트·해시 테이블을 쓰면 어떤 연산이 쉬워지는지도 살핀다.\n\nBasic 문제 전체가 첫 목표이고 그다음에 Advanced와 Extra로 진행한다. 같은 입력을 완전 탐색과 이분 탐색으로 처리해 보면, 정렬이라는 전제에 따라 탐색 범위와 비교 횟수가 어떻게 달라지는지 설명할 수 있다. 별도 에세이에서는 정글에서 이루려는 목표를 돌아본다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "2주차",
+      "Python",
+      "재귀",
+      "백트래킹",
+      "이분탐색",
+      "분할정복",
+      "복잡도"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK2 컴퓨팅 사고로의 전환",
+        "url": "https://jungle-lms.krafton.com/learning/1335"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "문제 풀이 과제 (2주차)",
+        "url": "https://jungle-lms.krafton.com/learning/1332"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "특별과제 - 정글에세이",
+        "url": "https://jungle-lms.krafton.com/learning/1333"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-02",
+    "id": "jungle13-concept-02",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      2
+    ],
+    "source_week_label": "WEEK2",
+    "title": "[2주차] 이분 탐색은 어떤 조건에서 탐색 범위를 절반으로 줄일까?",
+    "body": "오름차순 배열에서는 가운데 값이 목표보다 작으면 그 값과 왼쪽 원소들을 한꺼번에 후보에서 뺄 수 있다. 비교 한 번이 남은 범위를 절반가량으로 줄이므로 임의 접근이 가능한 배열에서 탐색에 필요한 비교 횟수는 O(log n)이다. 정렬 비용은 별도로 생각한다.\n\n[2, 5, 5, 9]에서 ‘처음으로 5 이상인 위치’를 찾으면 0부터 센 인덱스 1이다. 가운데에서 5를 만났어도 더 왼쪽 후보를 살펴야 한다. 2주차 문제를 풀 때 목표가 값의 존재 확인인지, 중복을 포함한 첫 경계 찾기인지 먼저 적어 두면 종료 조건을 검증하기 쉽다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "2주차",
+      "이분탐색",
+      "정렬",
+      "시간복잡도",
+      "경계값"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK2 컴퓨팅 사고로의 전환",
+        "url": "https://jungle-lms.krafton.com/learning/1335"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "문제 풀이 과제 (2주차)",
+        "url": "https://jungle-lms.krafton.com/learning/1332"
+      },
+      {
+        "type": "기술 문서",
+        "title": "Python · bisect",
+        "url": "https://docs.python.org/3/library/bisect.html",
+        "note": "정렬된 배열에서 경계 위치 찾기"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-03",
+    "id": "jungle13-assignment-03",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      3
+    ],
+    "source_week_label": "WEEK3",
+    "title": "[3주차] 트리·그래프 문제에서 탐색과 최적화 방법 고르기",
+    "body": "트리와 이진 검색 트리, 그래프에서 관계를 표현하고 문제 조건에 맞는 알고리즘을 고른다. 정점을 어떤 순서로 방문할지는 BFS·DFS, 선후 관계를 만족하는 순서는 위상 정렬과 연결된다. 반복되는 부분 문제를 저장하는 동적 계획법과 매 단계의 선택을 이용하는 탐욕 알고리즘도 학습 범위다.\n\n개인별로 Basic부터 구현하고 테스트한다. Extra에는 트리를 층별로 방문하는 문제, 수강 순서를 다루는 문제, 편집 거리 문제가 있다. 결과 숫자를 맞힌 뒤에는 방문 순서나 상태의 의미를 작은 입력에서 설명해 본다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "3주차",
+      "그래프",
+      "BFS",
+      "DFS",
+      "위상정렬",
+      "DP",
+      "그리디"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK3 컴퓨팅 사고로의 전환",
+        "url": "https://jungle-lms.krafton.com/learning/1337"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "문제 풀이 과제 (3주차)",
+        "url": "https://jungle-lms.krafton.com/learning/1336"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-03",
+    "id": "jungle13-concept-03",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      3
+    ],
+    "source_week_label": "WEEK3",
+    "title": "[3주차] 같은 그래프에서 BFS와 DFS는 왜 다른 길을 고를까?",
+    "body": "너비 우선 탐색(BFS)은 정점을 처음 발견할 때 표시하고 큐에 넣어, 시작점에서 간선 하나로 닿는 정점부터 차례로 처리한다. 모든 이동 비용이 같으면 처음 발견한 경로의 간선 수가 최소다. 깊이 우선 탐색(DFS)은 재귀 호출이나 스택으로 한 갈래를 따라가고, 더 갈 곳이 없으면 되돌아온다.\n\n13기 포럼 글에서처럼 같은 그래프를 두 방법으로 그려 보면 차이가 보인다. 예를 들어 A의 이웃이 B와 C이고 B 너머에 D가 있다면, B를 먼저 보는 BFS는 A, B, C, D 순서로 방문한다. 같은 이웃 순서의 재귀 DFS는 A, B, D, C가 된다. ‘미로에서 최소 몇 칸을 이동할까?’라는 질문에서는 한 칸의 비용이 같은지부터 확인한다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "3주차",
+      "BFS",
+      "DFS",
+      "그래프",
+      "큐",
+      "스택",
+      "최단경로"
+    ],
+    "comments": [
+      {
+        "author": "시드 예시 질문",
+        "body": "같은 BFS인데 제 방문 순서와 친구의 순서가 달라요. 틀린 건가요?",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      },
+      {
+        "author": "시드 예시 답변",
+        "body": "거리가 같은 정점끼리는 이웃을 넣는 순서에 따라 순서가 달라질 수 있어요. 거리별로 처리했는지와 중복 방문 여부를 먼저 확인해 보세요.",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      }
+    ],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK3 컴퓨팅 사고로의 전환",
+        "url": "https://jungle-lms.krafton.com/learning/1337"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "문제 풀이 과제 (3주차)",
+        "url": "https://jungle-lms.krafton.com/learning/1336"
+      },
+      {
+        "type": "포럼",
+        "title": "[WEEK3] BFS와 DFS 한 번에 이해하기",
+        "url": "https://mynote66920.tistory.com/4",
+        "cohort": 13,
+        "source_week_label": "WEEK3",
+        "note": "같은 그래프의 방문 순서 비교"
+      },
+      {
+        "type": "학습 자료",
+        "title": "Algorithms, 4th Edition · BreadthFirstPaths",
+        "url": "https://github.com/kevin-wayne/algs4/blob/master/src/main/java/edu/princeton/cs/algs4/BreadthFirstPaths.java",
+        "note": "큐와 최초 발견 거리"
+      },
+      {
+        "type": "학습 자료",
+        "title": "Algorithms, 4th Edition · DepthFirstPaths",
+        "url": "https://github.com/kevin-wayne/algs4/blob/master/src/main/java/edu/princeton/cs/algs4/DepthFirstPaths.java",
+        "note": "방문 표시와 재귀 탐색"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-04",
+    "id": "jungle13-assignment-04",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      4
+    ],
+    "source_week_label": "WEEK4",
+    "title": "[4주차] C에서 연결 리스트를 직접 만들고 경계 사례 확인하기",
+    "body": "Python에서 가져다 쓰던 자료구조를 C로 직접 구현한다. 주소 연산자와 역참조를 익히고, malloc으로 확보한 노드를 연결한 뒤 수명이 끝날 때 free로 반납한다. LMS는 Linked List까지 모두 구현하도록 지정한다. 스택·큐·트리도 주차 학습 키워드에 들어 있다.\n\n별도 테스트 케이스가 주어지지 않으므로 직접 입력과 기대 결과를 만든다. 빈 리스트에 첫 노드를 넣을 때, 맨 앞 노드를 지울 때, 마지막 노드를 지운 뒤에 head가 어떤 값을 가져야 하는지를 확인하면 연결 관계와 메모리 수명을 함께 점검할 수 있다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "4주차",
+      "C",
+      "포인터",
+      "연결리스트",
+      "malloc",
+      "free",
+      "자료구조"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK4 탐험 준비",
+        "url": "https://jungle-lms.krafton.com/learning/1351"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Data Structures",
+        "url": "https://jungle-lms.krafton.com/learning/1350"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-04",
+    "id": "jungle13-concept-04",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      4
+    ],
+    "source_week_label": "WEEK4",
+    "title": "[4주차] C 연결 리스트에서 첫 노드를 지우면 head는 어떻게 바뀔까?",
+    "body": "연결 리스트는 각 노드가 값과 다음 노드의 주소를 담는 자료구조다. head는 첫 노드의 주소를 보관한다. 앞에 삽입할 때 새 노드의 다음 주소에 기존 head를 넣고, head가 새 노드를 가리키게 한다. 리스트가 비어 있으면 기존 head가 NULL이므로 같은 흐름으로 첫 노드도 연결할 수 있다.\n\nA → B에서 A를 삭제할 때는 A가 살아 있는 동안 B의 주소를 확보하고 head를 B로 갱신한 뒤 A의 메모리를 해제한다. 유일한 노드를 지웠다면 head는 NULL이어야 한다. 삭제 후 남은 노드를 순회하는 테스트는 연결이 끊겼거나 head가 옛 노드를 가리키는 실수를 찾는 데 도움이 된다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "4주차",
+      "연결리스트",
+      "포인터",
+      "head",
+      "malloc",
+      "free"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Data Structures",
+        "url": "https://jungle-lms.krafton.com/learning/1350"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK4 탐험 준비",
+        "url": "https://jungle-lms.krafton.com/learning/1351"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-05",
+    "id": "jungle13-assignment-05",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      5
+    ],
+    "source_week_label": "WEEK5",
+    "title": "[5주차] Debugging Lab에서 C 메모리 오류의 원인 찾기",
+    "body": "여러 C 프로그램에서 관찰된 오동작을 디버거와 로그로 조사하고 안전한 자원 관리 방식으로 수정한다. 학습 범위는 해제된 메모리의 참조, 배열 경계 위반, 잘못된 해제, NULL 또는 초기화되지 않은 포인터 사용이다. 실습 환경을 통일하는 이유는 같은 입력에서 수정 전후를 비교하기 위해서다.\n\n오류가 드러난 줄에서 시작해 해당 객체를 누가 만들고 넘겨받고 해제했는지 추적한다. 수정 후에는 원래 입력과 정상 입력을 함께 검사한다. 각 챌린지를 마칠 때 어느 수명 규칙이나 경계 조건이 깨졌는지 설명하는 것이 목표다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "5주차",
+      "C",
+      "디버거",
+      "로그",
+      "메모리소유권",
+      "경계검사",
+      "자원관리"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK5 탐험 준비",
+        "url": "https://jungle-lms.krafton.com/learning/1312"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Debugging Lab",
+        "url": "https://jungle-lms.krafton.com/learning/1311"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-05",
+    "id": "jungle13-concept-05",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      5
+    ],
+    "source_week_label": "WEEK5",
+    "title": "[5주차] 포인터를 복사하면 메모리를 해제할 책임도 복사될까?",
+    "body": "포인터를 복사하면 두 변수가 같은 객체의 주소를 가질 수 있다. 객체는 여전히 하나이므로 누가 마지막 사용 이후 해제할지 정해야 한다. 한 변수를 NULL로 바꿔도 같은 주소를 보관한 다른 변수의 값까지 바뀌지는 않는다.\n\n5주차 Debugging Lab에서 이런 오류를 조사할 때는 할당한 함수, 주소를 잠시 빌려 쓰는 함수, 해제하는 함수를 순서대로 기록한다. 예를 들어 호출자가 버퍼를 소유하고 출력 함수가 잠깐 읽는 계약이라면 반환 후 정리할 책임은 호출자에게 있다. 정상 반환과 오류 반환 양쪽에서 자원이 정확히 한 번 정리되는지 확인한다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "5주차",
+      "C",
+      "포인터",
+      "소유권",
+      "객체수명",
+      "메모리해제",
+      "디버깅"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK5 탐험 준비",
+        "url": "https://jungle-lms.krafton.com/learning/1312"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Debugging Lab",
+        "url": "https://jungle-lms.krafton.com/learning/1311"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-06",
+    "id": "jungle13-assignment-06",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      6
+    ],
+    "source_week_label": "WEEK6",
+    "title": "[6주차] Malloc Lab에서 힙 할당기 구현과 성능 측정하기",
+    "body": "C 프로그램이 요청하는 크기에 맞춰 힙 블록을 빌려주고 회수하는 할당기를 작성한다. mm.c에서 초기화, 할당, 해제, 재할당을 담당하는 mm_init·mm_malloc·mm_free·mm_realloc을 구현하고 mdriver의 요청 기록으로 동작을 검증한다.\n\n먼저 implicit 방식으로 블록을 차례로 살피는 구현을 완성한다. 이어서 빈 블록을 따로 연결하는 explicit 방식이나 크기별 목록 등을 시도할 수 있다. 같은 요청 기록을 사용하면 탐색 시간을 줄인 변화가 공간 이용률에도 이득이었는지 비교할 수 있다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "6주차",
+      "힙",
+      "malloc",
+      "realloc",
+      "free",
+      "implicit-list",
+      "단편화"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK6 탐험 준비",
+        "url": "https://jungle-lms.krafton.com/learning/1315"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Malloc Lab",
+        "url": "https://jungle-lms.krafton.com/learning/1314"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-06",
+    "id": "jungle13-concept-06",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      6
+    ],
+    "source_week_label": "WEEK6",
+    "title": "[6주차] 명시적 가용 리스트에서 빈 블록을 두 번 연결하면 어떻게 될까?",
+    "body": "implicit 방식은 힙의 블록을 순서대로 확인한다. explicit free list는 빈 블록끼리 연결해 탐색 대상을 좁힌다. 이 구조에서는 할당·해제 연산을 마쳤을 때 실제 빈 블록과 목록의 항목이 일치하고, 각 빈 블록이 목록에 한 번씩 나타나야 한다. 예를 들어 두 빈 블록을 합치면 목록에도 합쳐진 블록 하나가 남아야 한다.\n\n12기 7주차 회고에는 같은 블록을 두 번 삽입한 사례와, 목록 갱신 도중 검사기를 호출해 일시적인 중간 상태를 오류로 본 사례가 있다. 13기에서는 6주차 Malloc Lab의 심화 예시로 연결한다. 연산 완료 직후 힙을 걸어 모은 빈 블록 주소들과 free list에서 모은 주소·개수를 비교하면 누락과 중복을 구별할 수 있다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "6주차",
+      "Malloc-Lab",
+      "explicit-free-list",
+      "빈블록",
+      "힙검사",
+      "불변식"
+    ],
+    "comments": [
+      {
+        "author": "시드 예시 질문",
+        "body": "explicit 방식도 13기 6주차에 반드시 구현해야 하나요?",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      },
+      {
+        "author": "시드 예시 답변",
+        "body": "13기 LMS는 implicit부터 구현하고 여유가 있으면 explicit 등으로 확장하라고 안내해요. 12기 회고는 확장할 때 참고할 사례예요.",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      }
+    ],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Malloc Lab",
+        "url": "https://jungle-lms.krafton.com/learning/1314"
+      },
+      {
+        "type": "포럼",
+        "title": "7주차: explicit을 끝까지 붙잡고 해냄. 하지만… 정말 가치 있는 거였을까?",
+        "url": "https://sisupage.notion.site/7-explicit-3447564c170b809c9064ef01b4ea93d8",
+        "cohort": 12,
+        "source_week_label": "WEEK7",
+        "note": "빈 블록 중복 삽입과 검사 시점에 관한 작성자의 실습 사례"
+      },
+      {
+        "type": "학습 자료",
+        "title": "CMU CS:APP Malloc Lab · Heap Consistency Checker",
+        "url": "https://csapp.cs.cmu.edu/3e/malloclab.pdf",
+        "note": "힙의 빈 블록과 free list의 일관성 검사"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-07",
+    "id": "jungle13-assignment-07",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      7
+    ],
+    "source_week_label": "WEEK7",
+    "title": "[7주차] Pintos Project 1에서 스레드의 대기와 실행 순서 제어하기",
+    "body": "팀이 커널 스레드의 대기·깨우기와 스케줄링을 구현한다. Alarm Clock에서는 잠든 스레드가 CPU를 계속 사용하는 경우와 실행 대상에서 빠져 기다리는 경우의 차이를 이해한다. 공유 자원을 다룰 때는 세마포어, 락, 조건 변수의 역할을 구별한다.\n\n우선순위 역전이 발생하는 상황과 스케줄러의 선택을 설명하고, 우선순위 스케줄링과 MLFQS 동작을 Project 1 테스트로 확인한다. 개인 브랜치의 변경을 팀 코드에 합친 뒤에도 기존 테스트가 통과하는지 살핀다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "7주차",
+      "Pintos",
+      "스레드",
+      "동기화",
+      "스케줄링",
+      "우선순위",
+      "MLFQS"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK7 정글 끝까지(Pintos) - Threads",
+        "url": "https://jungle-lms.krafton.com/learning/1318"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Pintos - Threads",
+        "url": "https://jungle-lms.krafton.com/learning/1316"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Pintos 개념 학습을 위한 AI 활용 가이드",
+        "url": "https://jungle-lms.krafton.com/learning/1317"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-07",
+    "id": "jungle13-concept-07",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      7
+    ],
+    "source_week_label": "WEEK7",
+    "title": "[7주차] 낮은 우선순위 스레드가 높은 우선순위 스레드를 기다리게 하는 이유",
+    "body": "높은 우선순위 H가 락을 필요로 하고 낮은 우선순위 L이 그 락을 보유하고 있다고 하자. H는 대기 상태라 선택할 수 없다. 그사이 중간 우선순위 M이 계속 실행되면 L이 락을 풀 기회까지 늦어진다. 이 의존 관계를 우선순위 역전이라고 한다.\n\nPintos의 우선순위 기부에서는 H가 기다리는 동안 L의 유효 우선순위를 올려 L이 작업을 끝낼 기회를 준다. 락을 놓으면 해당 락에 대한 기부를 제거하고 남아 있는 기부와 기본 우선순위를 다시 고려한다. 여러 스레드가 READY인 순간과 락에서 BLOCKED인 순간을 따로 표시하면 스케줄러의 선택을 설명하기 쉽다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "7주차",
+      "Pintos",
+      "스레드",
+      "락",
+      "우선순위역전",
+      "우선순위기부"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK7 정글 끝까지(Pintos) - Threads",
+        "url": "https://jungle-lms.krafton.com/learning/1318"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Pintos - Threads",
+        "url": "https://jungle-lms.krafton.com/learning/1316"
+      },
+      {
+        "type": "기술 문서",
+        "title": "KAIST Pintos · Priority Scheduling",
+        "url": "https://casys-kaist.github.io/pintos-kaist/project1/priority_scheduling.html",
+        "note": "락의 우선순위 기부와 복원"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-08",
+    "id": "jungle13-assignment-08",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      8
+    ],
+    "source_week_label": "WEEK8",
+    "title": "[8주차] Pintos Project 2에서 사용자 프로그램을 실행하는 경로 잇기",
+    "body": "팀이 사용자 프로그램을 커널 위에서 실행할 수 있도록 Project 2를 완성한다. ELF 실행 파일의 적재, 사용자 프로그램에 인자를 전달하는 과정, 시스템 콜로 커널 서비스를 호출하는 과정이 연결된다. 파일 작업에는 프로세스가 사용하는 파일 디스크립터가 등장한다.\n\n예를 들어 사용자 프로그램이 파일 읽기를 요청하면 커널은 요청한 파일과 데이터를 돌려줄 사용자 주소 범위를 확인해야 한다. 프로그램의 실행 경로를 따라가며 권한이 바뀌는 지점과 실패를 처리하는 지점을 설명하고 Project 2 테스트로 검증한다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "8주차",
+      "Pintos",
+      "ELF",
+      "시스템콜",
+      "파일디스크립터",
+      "사용자모드",
+      "커널모드"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK8 정글 끝까지(Pintos) - User Programs",
+        "url": "https://jungle-lms.krafton.com/learning/1321"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Pintos - User Programs",
+        "url": "https://jungle-lms.krafton.com/learning/1320"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-08",
+    "id": "jungle13-concept-08",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      8
+    ],
+    "source_week_label": "WEEK8",
+    "title": "[8주차] 시스템 콜에서 파일 디스크립터와 버퍼 주소는 어떻게 다를까?",
+    "body": "파일 디스크립터(fd)는 열린 파일을 프로세스 안에서 식별하는 정수다. 버퍼 주소는 프로그램이 데이터를 읽거나 쓸 메모리 위치다. 사용자 프로그램이 파일 읽기를 요청하면 커널은 fd를 열린 파일에 대응시키고, 결과를 기록할 사용자 메모리 범위와 접근 권한을 확인한다.\n\n예를 들어 ‘열린 파일에서 100바이트 읽기’에서는 시작 주소 하나가 유효해도 끝부분이 다음 페이지로 넘어갈 수 있다. 파일의 식별과 버퍼 전체의 유효성을 별도의 조건으로 생각하면, 8주차에 배우는 사용자 모드·커널 모드의 경계가 어떤 일을 하는지 알 수 있다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "8주차",
+      "Pintos",
+      "시스템콜",
+      "파일디스크립터",
+      "사용자주소",
+      "커널"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK8 정글 끝까지(Pintos) - User Programs",
+        "url": "https://jungle-lms.krafton.com/learning/1321"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Pintos - User Programs",
+        "url": "https://jungle-lms.krafton.com/learning/1320"
+      },
+      {
+        "type": "기술 문서",
+        "title": "KAIST Pintos · System Calls",
+        "url": "https://casys-kaist.github.io/pintos-kaist/project2/system_call.html",
+        "note": "파일 디스크립터 및 시스템 콜의 계약"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-09",
+    "id": "jungle13-assignment-09",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      9,
+      10
+    ],
+    "source_week_label": "WEEK09-10",
+    "title": "[9~10주차] Pintos 가상 메모리에서 첫 접근과 지연 적재 구현하기",
+    "body": "9~10주차 공동 과제는 팀 단위 Project 3이다. 이 글에서는 가상 페이지를 등록한 시점부터 프로그램이 처음 읽을 때까지를 다룬다. 보조 페이지 테이블(SPT)에 페이지를 준비할 정보를 남겨두고, 실제 접근에서 페이지 폴트가 발생하면 그 정보로 내용을 준비한다.\n\n실행 파일의 한 페이지를 예로 들면, 프로세스가 그 페이지를 사용할 때 물리 프레임을 확보하고 필요한 데이터를 채운 뒤 매핑을 세운다. 주소가 있다는 사실, 접근이 허용된다는 사실, 현재 물리 메모리에 있다는 사실을 각각 구분하는 것이 학습 목표다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "9~10주차",
+      "Pintos",
+      "가상메모리",
+      "SPT",
+      "페이지폴트",
+      "지연적재"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK09-10 정글 끝까지(Pintos) - Virtual Memory",
+        "url": "https://jungle-lms.krafton.com/learning/1324"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Pintos - Virtual Memory",
+        "url": "https://jungle-lms.krafton.com/learning/1323"
+      },
+      {
+        "type": "기술 명세",
+        "title": "KAIST Pintos · Project 3 Virtual Memory",
+        "url": "https://casys-kaist.github.io/pintos-kaist/project3/introduction.html",
+        "note": "페이지·프레임·보조 페이지 테이블의 역할"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-09",
+    "id": "jungle13-concept-09",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      9,
+      10
+    ],
+    "source_week_label": "WEEK09-10",
+    "title": "[9~10주차] 보조 페이지 테이블은 지연 적재에 어떤 정보를 줄까?",
+    "body": "가상 페이지는 프로세스 주소 공간의 단위이고 프레임은 실제 물리 메모리의 단위다. 하드웨어가 사용하는 페이지 테이블은 현재 주소 변환에 쓰인다. Pintos가 소프트웨어로 관리하는 보조 페이지 테이블(SPT)은 아직 프레임이 없는 유효한 페이지까지 추적한다.\n\n실행 파일의 일부를 나중에 읽기로 했다면 어느 파일의 어느 위치에서 읽어야 하는지 남겨 둔다. 첫 접근에 폴트가 나면 커널은 SPT 항목과 권한을 확인하고 프레임을 확보해 내용을 채운 다음 페이지 테이블에 연결한다. 같은 주소에서 두 번째 읽기가 일어났을 때 이미 매핑되어 있다면 첫 번째와 처리 경로가 달라진다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "9~10주차",
+      "가상메모리",
+      "SPT",
+      "지연적재",
+      "페이지폴트",
+      "프레임"
+    ],
+    "comments": [
+      {
+        "author": "시드 예시 질문",
+        "body": "가상 주소를 등록했다면 이미 물리 프레임도 생긴 건가요?",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      },
+      {
+        "author": "시드 예시 답변",
+        "body": "지연 적재라면 등록 정보만 먼저 남길 수 있어요. 프레임 확보와 실제 내용 적재는 첫 접근에서 일어날 수 있습니다.",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      }
+    ],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK09-10 정글 끝까지(Pintos) - Virtual Memory",
+        "url": "https://jungle-lms.krafton.com/learning/1324"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Pintos - Virtual Memory",
+        "url": "https://jungle-lms.krafton.com/learning/1323"
+      },
+      {
+        "type": "기술 명세",
+        "title": "KAIST Pintos · Project 3 Virtual Memory",
+        "url": "https://casys-kaist.github.io/pintos-kaist/project3/introduction.html",
+        "note": "페이지·프레임·보조 페이지 테이블의 역할"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-10",
+    "id": "jungle13-assignment-10",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      9,
+      10
+    ],
+    "source_week_label": "WEEK09-10",
+    "title": "[9~10주차] Pintos 가상 메모리에서 스택 성장·페이지 교체·스왑 연결하기",
+    "body": "같은 9~10주차 Project 3에서 실행 도중 메모리 상태가 달라지는 경우를 다룬다. 합법적인 스택 접근이면 추가 페이지를 마련한다. 물리 프레임이 부족하면 교체 대상을 정하고, 보존해야 할 내용을 페이지 종류에 맞게 처리한 뒤 프레임을 다시 사용한다. 스왑에 내보낸 페이지는 다음 접근 때 복원할 수 있어야 한다.\n\n확인할 결과는 프로그램이 복원한 페이지에서 원래 값을 읽는지, 잘못된 주소 접근을 거절하는지, Project 3 테스트를 통과하는지다. VM을 일찍 마친 팀에 안내된 Project 4는 별도 EXTRA다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "9~10주차",
+      "Pintos",
+      "스택성장",
+      "페이지교체",
+      "프레임",
+      "스왑"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK09-10 정글 끝까지(Pintos) - Virtual Memory",
+        "url": "https://jungle-lms.krafton.com/learning/1324"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Pintos - Virtual Memory",
+        "url": "https://jungle-lms.krafton.com/learning/1323"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Pintos - EXTRA",
+        "url": "https://jungle-lms.krafton.com/learning/1322"
+      },
+      {
+        "type": "기술 명세",
+        "title": "KAIST Pintos · Project 3 Virtual Memory",
+        "url": "https://casys-kaist.github.io/pintos-kaist/project3/introduction.html",
+        "note": "페이지·프레임·보조 페이지 테이블의 역할"
+      },
+      {
+        "type": "기술 명세",
+        "title": "KAIST Pintos · Stack Growth",
+        "url": "https://casys-kaist.github.io/pintos-kaist/project3/stack_growth.html",
+        "note": "스택 접근 판정과 최대 크기"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-10",
+    "id": "jungle13-concept-10",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      9,
+      10
+    ],
+    "source_week_label": "WEEK09-10",
+    "title": "[9~10주차] 페이지 폴트가 스택 성장으로 이어지는 조건은 무엇일까?",
+    "body": "페이지 폴트는 현재 주소 변환이나 접근 권한으로 요청을 처리할 수 없다는 신호다. 기존에 등록됐지만 아직 적재되지 않은 페이지, 새 스택 페이지가 필요한 접근, 권한 위반은 서로 다른 처리가 필요하다. KAIST Pintos는 스택 포인터와 접근 주소의 관계로 합리적인 스택 접근인지 판단하고 사용자 스택 크기에 1 MiB 상한을 두도록 한다.\n\n13기 WIL에서는 폴트 핸들러에서 SPT를 조회한 뒤 스택 후보를 판정하는 흐름을 정리했다. 이 사례로 ‘SPT에서 못 찾으면 곧바로 실패인가?’를 물어볼 수 있다. 허용 범위의 새 스택 접근이면 페이지를 마련하고, 이미 있는 읽기 전용 페이지에 쓰려는 접근이라면 스택을 늘려 해결할 수 없다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "9~10주차",
+      "Pintos",
+      "스택성장",
+      "페이지폴트",
+      "stack-pointer",
+      "SPT"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK09-10 정글 끝까지(Pintos) - Virtual Memory",
+        "url": "https://jungle-lms.krafton.com/learning/1324"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "Pintos - Virtual Memory",
+        "url": "https://jungle-lms.krafton.com/learning/1323"
+      },
+      {
+        "type": "포럼",
+        "title": "[Week10] WIL - 스택 성장, 그리고 핀토스 회고",
+        "url": "https://velog.io/@mg-2023/Week10-WIL-스택-성장-그리고-핀토스-회고",
+        "cohort": 13,
+        "source_week_label": "WEEK10",
+        "note": "페이지 폴트를 원인별로 나누어 추적한 사례"
+      },
+      {
+        "type": "기술 명세",
+        "title": "KAIST Pintos · Stack Growth",
+        "url": "https://casys-kaist.github.io/pintos-kaist/project3/stack_growth.html",
+        "note": "스택 접근 판정과 최대 크기"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-11",
+    "id": "jungle13-assignment-11",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      11,
+      12
+    ],
+    "source_week_label": "WEEK11-12",
+    "title": "[11~12주차] 미니 React에서 상태 변경을 실제 화면에 반영하기",
+    "body": "11~12주차에는 AI를 활용해 개인 구현을 검증하고 팀 코드로 통합하며, 미니 React부터 세 과제를 순서대로 진행한다. 미니 React의 첫 단계에서는 DOM을 트리로 표현하고, 두 트리의 차이를 찾아 바뀐 부분을 실제 화면에 반영한다. 변경 기록을 이용해 뒤로가기와 앞으로가기도 구현한다.\n\n다음 단계에서는 함수형 컴포넌트와 useState·useEffect·useMemo를 연결한다. 이 과제에서는 루트 컴포넌트가 상태와 훅을 관리하고 자식에는 props를 전달한다. 버튼 클릭 한 번이 상태 변경, 새 트리 생성, 비교, 화면 갱신으로 이어지는지 확인한다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "11~12주차",
+      "미니React",
+      "가상DOM",
+      "Diff",
+      "Patch",
+      "Hooks"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK11-12 AI 함께하기",
+        "url": "https://jungle-lms.krafton.com/learning/1308"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "미니 리액트 구현",
+        "url": "https://jungle-lms.krafton.com/learning/1307"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-11",
+    "id": "jungle13-concept-11",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      11,
+      12
+    ],
+    "source_week_label": "WEEK11-12",
+    "title": "[11~12주차] 미니 React에서 함수가 다시 실행돼도 상태가 이어지는 이유",
+    "body": "함수의 지역 변수는 새 호출마다 만들어진다. 미니 React 과제는 컴포넌트 인스턴스가 hooks 배열을 보관하고, 렌더링 때마다 같은 호출 순서로 상태 슬롯을 다시 읽도록 구현한다. 그래서 버튼을 눌러 값이 바뀌어도 다음 렌더링이 직전 상태에서 이어진다.\n\n카운터가 1에서 2가 되면 새 상태로 가상 DOM을 만들고, 이전 트리와 비교해 숫자가 표시된 텍스트를 실제 DOM에 반영한다. 이때 함수가 화면을 계산하는 단계와 브라우저 DOM을 고치는 단계를 구분해 보면 좋다. 훅을 루트에만 두는 제한은 이번 미니 구현에서 적용하는 규칙이다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "11~12주차",
+      "미니React",
+      "useState",
+      "Hooks",
+      "가상DOM",
+      "Diff",
+      "Patch"
+    ],
+    "comments": [
+      {
+        "author": "시드 예시 질문",
+        "body": "루트에서만 훅을 쓸 수 있다는 건 실제 React에도 적용되는 규칙인가요?",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      },
+      {
+        "author": "시드 예시 답변",
+        "body": "이 제한은 미니 React 과제의 설계 조건이에요. 과제에서는 루트가 상태를 갖고 자식은 props를 받도록 구현합니다.",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      }
+    ],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "미니 리액트 구현",
+        "url": "https://jungle-lms.krafton.com/learning/1307"
+      },
+      {
+        "type": "기술 문서",
+        "title": "React · Render and Commit",
+        "url": "https://react.dev/learn/render-and-commit",
+        "note": "렌더링과 실제 DOM 갱신의 구분"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-12",
+    "id": "jungle13-assignment-12",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      11,
+      12
+    ],
+    "source_week_label": "WEEK11-12",
+    "title": "[11~12주차] 미니 Redis와 미니 DBMS에서 서로 다른 저장·조회 방식 구현하기",
+    "body": "11~12주차의 나머지 두 과제는 저장소가 요청을 처리하는 원리를 비교하기 좋다. 미니 Redis에서는 외부에서 키로 값을 저장·조회·삭제할 수 있게 해시 테이블을 구현한다. 여러 요청이 겹치거나 보관 기한이 지난 값을 요청할 때의 동작을 정하고, 캐시 사용 전후도 비교한다. 서버 중단에 대비한 영속화는 선택 항목이다.\n\n미니 DBMS에서는 CLI로 받은 INSERT·SELECT를 파싱해 파일에 쓰고 읽는다. 이어서 ID와 레코드를 연결하는 메모리 기반 B+ 트리 인덱스를 붙이고, 100만 건 이상에서 ID 조회와 다른 필드의 선형 탐색을 비교한다. 마지막에는 이 엔진을 스레드 풀 기반 API 서버로 감싼다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "11~12주차",
+      "미니Redis",
+      "해시테이블",
+      "TTL",
+      "미니DBMS",
+      "SQL",
+      "B+트리",
+      "스레드풀"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK11-12 AI 함께하기",
+        "url": "https://jungle-lms.krafton.com/learning/1308"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "미니 레디스 만들기",
+        "url": "https://jungle-lms.krafton.com/learning/1306"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "미니 DBMS 구현",
+        "url": "https://jungle-lms.krafton.com/learning/1305"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-12",
+    "id": "jungle13-concept-12",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      11,
+      12
+    ],
+    "source_week_label": "WEEK11-12",
+    "title": "[11~12주차] 키를 찾았는데도 캐시 미스가 될 수 있을까?",
+    "body": "해시 테이블은 키를 해시값으로 바꿔 탐색할 위치를 좁힌다. 서로 다른 키의 해시 위치가 겹칠 수 있으므로 실제 키도 비교해야 한다. TTL은 값을 유효하게 보관할 시간이다. 조회 시점에 만료된 항목은 저장 공간에 흔적이 남아 있어도 호출자에게 유효한 값으로 반환하면 안 된다.\n\n미니 Redis에 응답을 10초간 보관한다면, 11초 뒤 같은 키를 조회했을 때는 캐시 미스로 처리하고 원본에서 새 응답을 구할 수 있다. 정해진 시간이 지나 사라지는 만료와, 원본 변경을 알고 특정 키를 먼저 지우는 무효화를 따로 테스트하면 오래된 값이 돌아오는 원인을 좁히기 쉽다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "11~12주차",
+      "미니Redis",
+      "해시테이블",
+      "TTL",
+      "만료",
+      "캐시무효화"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK11-12 AI 함께하기",
+        "url": "https://jungle-lms.krafton.com/learning/1308"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "미니 레디스 만들기",
+        "url": "https://jungle-lms.krafton.com/learning/1306"
+      },
+      {
+        "type": "기술 문서",
+        "title": "Redis · EXPIRE",
+        "url": "https://redis.io/docs/latest/commands/expire/",
+        "note": "키 만료 시간의 의미"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-13",
+    "id": "jungle13-assignment-13",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      13
+    ],
+    "source_week_label": "WEEK13",
+    "title": "[13주차] POSIX 소켓으로 HTTP 서버와 프록시 만들기",
+    "body": "C와 POSIX 소켓으로 TCP 연결을 수락하고 GET·POST의 요청 행, 헤더, 본문을 읽어 HTTP 응답을 만든다. 정적 파일은 MIME 타입과 함께 반환하고, 동적 요청은 프로그램 실행이나 백엔드 전달로 처리한다. 동시 요청은 프로세스·스레드·I/O 다중화 중 한 가지 이상을 선택한다.\n\n필수 범위에는 포워드 프록시 또는 리버스 프록시 하나 이상이 포함된다. 예를 들어 리버스 프록시를 택했다면 요청 경로에 맞는 백엔드에 전달하고 그 응답을 클라이언트에 돌려주는 과정을 검증한다. 성공 응답뿐 아니라 없는 파일과 백엔드 오류를 구별하는지도 테스트한다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "13주차",
+      "C",
+      "TCP",
+      "HTTP",
+      "웹서버",
+      "소켓",
+      "프록시",
+      "동시성"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK13 AI 함께하기",
+        "url": "https://jungle-lms.krafton.com/learning/1310"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "웹 서버 만들기",
+        "url": "https://jungle-lms.krafton.com/learning/1309"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-13",
+    "id": "jungle13-concept-13",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      13
+    ],
+    "source_week_label": "WEEK13",
+    "title": "[13주차] 리버스 프록시는 HTTP 요청을 어디로 보내는가?",
+    "body": "포워드 프록시는 클라이언트가 선택한 목적지에 대신 요청한다. 리버스 프록시는 클라이언트에게 서비스의 입구로 보이고, 설정된 경로·호스트 규칙에 따라 내부 백엔드를 선택한다. 둘 다 요청을 전달하지만 어느 쪽에서 목적지 선택을 주도하는지에 차이가 있다.\n\n13주차 C 서버를 예로 들면 브라우저가 /api/posts를 요청할 때 프록시는 API 백엔드로 요청을 보내고 응답을 원래 연결로 돌려준다. 정적 파일 경로는 프록시가 직접 응답하도록 설계할 수도 있다. 한 요청에 클라이언트 연결과 백엔드 연결이 각각 언제 쓰였는지 그려 보면 처리 흐름이 드러난다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "13주차",
+      "HTTP",
+      "리버스프록시",
+      "포워드프록시",
+      "라우팅",
+      "백엔드"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "웹 서버 만들기",
+        "url": "https://jungle-lms.krafton.com/learning/1309"
+      },
+      {
+        "type": "기술 문서",
+        "title": "IETF · RFC 9110 (HTTP Semantics)",
+        "url": "https://www.rfc-editor.org/rfc/rfc9110.html#section-3.7",
+        "note": "프록시와 게이트웨이의 역할"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-14",
+    "id": "jungle13-assignment-14",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      14,
+      15
+    ],
+    "source_week_label": "WEEK14-15",
+    "title": "[14~15주차] NumPy 신경망으로 MNIST 손글씨 숫자 분류하기",
+    "body": "14~15주차 블록의 첫 과제는 28×28 손글씨 이미지를 열 개 숫자 중 하나로 분류하는 신경망이다. NumPy로 입력 784개를 층에 통과시켜 클래스별 점수를 만들고, 정답과 비교한 손실에서 시작해 역방향으로 기울기를 구한 뒤 파라미터를 갱신한다.\n\n각 층의 입력·출력 배열 모양과 기울기의 경로를 설명해야 한다. 단위 테스트, 수치 기울기와의 비교인 gradient check, 실제 학습 손실 감소를 함께 확인한다. 높은 정확도 하나만으로는 잘못 작성한 역전파를 발견하기 어려울 수 있다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "14~15주차",
+      "MNIST",
+      "NumPy",
+      "순전파",
+      "역전파",
+      "손실함수",
+      "경사검사"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK14-15 AI 이해하기",
+        "url": "https://jungle-lms.krafton.com/learning/1327"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "과제 - 신경망을 이용한 손글씨 숫자 인식",
+        "url": "https://jungle-lms.krafton.com/learning/1326"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-14",
+    "id": "jungle13-concept-14",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      14,
+      15
+    ],
+    "source_week_label": "WEEK14-15",
+    "title": "[14~15주차] MNIST에서 역전파가 맞는지 숫자로 어떻게 확인할까?",
+    "body": "순전파는 이미지에서 클래스 점수와 손실을 계산한다. 역전파는 그 손실을 각 파라미터로 미분한 기울기를 연쇄 법칙으로 구한다. 옵티마이저는 이 값을 사용해 가중치를 갱신한다. 손실이 줄었다는 관찰 하나만으로 모든 층의 기울기가 맞는지 판단하기는 어렵다.\n\n작은 입력에서 가중치 하나만 아주 조금 올렸을 때와 내렸을 때의 손실을 비교하면 수치 기울기를 근사할 수 있다. 같은 가중치에서 역전파로 얻은 값과 대조하는 것이 gradient check다. 예를 들어 마지막 층은 맞고 앞 층만 크게 다르다면, 그 사이에서 넘긴 기울기의 모양과 곱셈 순서를 먼저 확인할 수 있다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "14~15주차",
+      "MNIST",
+      "역전파",
+      "gradient-check",
+      "NumPy",
+      "교차엔트로피"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK14-15 AI 이해하기",
+        "url": "https://jungle-lms.krafton.com/learning/1327"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "과제 - 신경망을 이용한 손글씨 숫자 인식",
+        "url": "https://jungle-lms.krafton.com/learning/1326"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-15",
+    "id": "jungle13-assignment-15",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      14,
+      15
+    ],
+    "source_week_label": "WEEK14-15",
+    "title": "[14~15주차] PyTorch로 mini GPT의 다음 토큰 예측과 감성 분류 잇기",
+    "body": "14~15주차 블록의 두 번째 과제에서는 작은 NSMC 영화 리뷰 데이터로 GPT 계열 모델을 만든다. byte-level BPE로 텍스트를 토큰 ID로 바꾸고, 한 칸 이동한 정답으로 다음 토큰을 예측하는 데이터를 구성한다. 임베딩, 인과적 멀티헤드 어텐션, Transformer 블록을 거친 출력으로 학습과 생성을 실험한다.\n\n이후 같은 모델의 표현을 리뷰 감성 분류에 사용한다. 작은 텐서와 테스트로 각 단계의 동작을 확인하고, 다음 토큰을 고르는 출력과 긍정·부정을 고르는 출력이 어떻게 달라지는지 설명한다. 구현 범위는 PyTorch 기본 모듈과 직접 작성한 토크나이저다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "14~15주차",
+      "mini-GPT",
+      "PyTorch",
+      "BPE",
+      "Transformer",
+      "토큰생성",
+      "감성분류"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK14-15 AI 이해하기",
+        "url": "https://jungle-lms.krafton.com/learning/1327"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "과제 - mini GPT LLM 구현",
+        "url": "https://jungle-lms.krafton.com/learning/1325"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-15",
+    "id": "jungle13-concept-15",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      14,
+      15
+    ],
+    "source_week_label": "WEEK14-15",
+    "title": "[14~15주차] mini GPT는 학습 문장 안의 다음 토큰을 어떻게 가릴까?",
+    "body": "다음 토큰 학습에서는 정답을 입력보다 한 자리 뒤로 민다. 예를 들어 토큰 A, B, C, D에서 입력이 A, B, C이면 위치별 정답은 B, C, D다. 문장을 병렬로 처리해도 B 위치의 예측에는 A와 B까지만 사용할 수 있어야 한다. causal self-attention은 미래 위치에 해당하는 점수를 마스킹해 가중합에서 제외한다.\n\n13기 mini GPT WIL은 학습 때 입력에 들어 있는 다음 토큰이 실제 생성 시점에는 아직 없다는 점으로 이 설계를 설명한다. 작은 검증 예로, 드롭아웃을 끈 같은 모델에서 입력의 C만 바꿔 보자. 앞쪽 A·B 위치의 출력은 수치 오차 범위에서 같아야 한다. 이 확인은 텐서 모양만 검사해서는 놓치는 정보 누설을 찾는 데 쓸 수 있다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "14~15주차",
+      "mini-GPT",
+      "causal-attention",
+      "인과마스크",
+      "다음토큰",
+      "BPE"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK14-15 AI 이해하기",
+        "url": "https://jungle-lms.krafton.com/learning/1327"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "과제 - mini GPT LLM 구현",
+        "url": "https://jungle-lms.krafton.com/learning/1325"
+      },
+      {
+        "type": "포럼",
+        "title": "Weekly I Learned — mini GPT 구현",
+        "url": "https://velog.io/@turing_machine/Weekly-I-Learned-mini-GPT-구현",
+        "cohort": 13,
+        "source_week_label": "WEEK14-15",
+        "note": "학습 입력에 들어 있는 미래 토큰을 가리는 이유"
+      },
+      {
+        "type": "기술 문서",
+        "title": "PyTorch · Scaled dot product attention",
+        "url": "https://docs.pytorch.org/docs/main/generated/torch.nn.functional.scaled_dot_product_attention.html",
+        "note": "인과 마스크와 어텐션 가중치"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-assignment-16",
+    "id": "jungle13-assignment-16",
+    "post_type": "assignment",
+    "cohort": 13,
+    "weeks": [
+      16
+    ],
+    "source_week_label": "WEEK16",
+    "title": "[16주차] 게시판에 RAG 검색·MCP 도구·Agent 초안 점검 붙이기",
+    "body": "개인별로 목록·상세·작성·AI 도우미 화면을 갖춘 게시판을 만들고 글 30개 이상을 준비한다. RAG는 제목·본문·태그·댓글을 검색 문서로 만들고 긴 글을 조각으로 나눈다. 질문과 조각의 임베딩을 비교해 관련 근거와 함께 답하며, 참고 글 ID와 제목 또는 근거 부족을 표시한다.\n\nMCP 도구는 최소 3개에 입력 검증·오류 응답·호출 로그를 갖춘다. Agent는 요청 유형 4가지 이상을 분류하고 RAG나 도구를 한 번 이상 호출한다. 반복 횟수와 동일 도구의 반복을 제어하고 실패 이유·사용 도구를 답에 남긴다. 작성 화면에서 비슷한 글을 찾고 상세를 조회해 중복 가능성, 새 글이나 댓글 작성 제안, 개선한 제목과 태그를 보여준다. 테스트 질문 5개의 실제 결과로 확인한다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "16주차",
+      "게시판",
+      "RAG",
+      "MCP",
+      "Agent",
+      "임베딩",
+      "출처"
+    ],
+    "comments": [],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK16 AI 이해하기",
+        "url": "https://jungle-lms.krafton.com/learning/1339"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "과제 AI 응용한 게시판 도우미",
+        "url": "https://jungle-lms.krafton.com/learning/1338"
+      }
+    ]
+  },
+  {
+    "_id": "jungle13-concept-16",
+    "id": "jungle13-concept-16",
+    "post_type": "concept",
+    "cohort": 13,
+    "weeks": [
+      16
+    ],
+    "source_week_label": "WEEK16",
+    "title": "[16주차] 게시판 질문에서 RAG·MCP·Agent는 각각 무슨 일을 할까?",
+    "body": "RAG는 질문에 관련된 글 조각을 찾아 모델이 그 근거로 답하게 하는 방법이다. 이 게시판의 설계에서는 Gemini로 질문과 글 조각을 벡터로 표현하고, Flask가 MongoDB에 저장한 벡터와 코사인 유사도를 비교한다. 점수가 높은 조각에는 원래 글 ID와 제목을 함께 붙인다. 검색된 조각이 질문을 뒷받침하기에 부족하면 그렇게 안내한다.\n\nMCP 도구는 글 상세 조회나 요약처럼 입력과 출력이 정해진 기능을 제공한다. Agent는 ‘이 질문을 올려도 될까?’라는 요청에서 유사 글을 찾고 상세 조회 도구로 댓글까지 살핀 뒤, 새 글이나 기존 글에 댓글을 다는 방안을 제안한다. 실행 로그에서 검색 결과·도구 응답·최종 제안을 따라가면 어느 단계가 답에 영향을 줬는지 확인할 수 있다.",
+    "author": "정글 학습 시드",
+    "tags": [
+      "16주차",
+      "RAG",
+      "MCP",
+      "Agent",
+      "임베딩",
+      "코사인유사도",
+      "청킹",
+      "top-k"
+    ],
+    "comments": [
+      {
+        "author": "시드 예시 질문",
+        "body": "도구 호출은 성공했는데 참고 글이 질문과 달라요. 어느 부분을 살펴볼까요?",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      },
+      {
+        "author": "시드 예시 답변",
+        "body": "먼저 검색 상위 조각에 질문에 답할 내용이 있는지 보고, 그 조각의 원본 글 ID가 상세 조회에 그대로 전달됐는지 확인해 보세요.",
+        "created_at": {
+          "$date": "2026-12-10T10:30:55.000Z"
+        }
+      }
+    ],
+    "created_at": {
+      "$date": "2026-12-10T10:30:55.000Z"
+    },
+    "sources": [
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "WEEK16 AI 이해하기",
+        "url": "https://jungle-lms.krafton.com/learning/1339"
+      },
+      {
+        "type": "LMS",
+        "cohort": 13,
+        "title": "과제 AI 응용한 게시판 도우미",
+        "url": "https://jungle-lms.krafton.com/learning/1338"
+      }
+    ]
+  }
+]

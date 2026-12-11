@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="/static/style.css" />
+    <title>정글 학습 게시판</title>
+  </head>
+  <body>
+    <h1>정글 학습 게시판</h1>
+    <!-- 글쓰기는 다른 화면을 여는 링크다. 글 저장 요청은 new-post.html의 폼이 보낸다. -->
+    <p><a class="button" href="/static/new-post.html">글쓰기</a></p>
+    <p id="status">게시글을 불러오는 중이에요.</p>
+    <ul id="posts"></ul>
+
+    <script>
+      async function loadPosts() {
+        const status = document.querySelector("#status");
+        const list = document.querySelector("#posts");
+
+        try {
+          // fetch의 기본 메서드는 GET이다. Flask의 app.py에서 list_posts()가 이 요청을 받는다.
+          const response = await fetch("/api/posts");
+          if (!response.ok) {
+            // 서버가 404나 500을 보낸 경우에도 응답은 도착한다. throw로 아래 catch에서 처리한다.
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          // HTTP 응답의 본문을 읽어 게시글 배열로 바꾼 뒤, 글마다 목록 항목(li)을 만든다.
+          const posts = await response.json();
+          for (const post of posts) {
+            const item = document.createElement("li");
+
+            const link = document.createElement("a");
+            // 제목을 누르면 상세 HTML이 열리고, ?id= 뒤의 값으로 열어야 할 글을 알려준다.
+            link.href = `/static/post.html?id=${encodeURIComponent(post.id)}`;
+            link.textContent = post.title;
+
+            const date = new Date(post.created_at).toLocaleDateString("ko-KR");
+            item.append(
+              link,
+              ` · ${post.author} · ${date} · ${post.tags.join(", ")}`,
+            );
+            // 제목과 글 정보를 담은 한 항목을 전체 목록(ul)에 붙인다.
+            list.append(item);
+          }
+
+          status.textContent = `게시글 ${posts.length}개`;
+        } catch (error) {
+          status.textContent = `게시글을 불러오지 못했어요. (${error.message})`;
+        }
+      }
+
+      // 페이지를 열었을 때 이 줄이 함수를 시작하고, 함수 안의 fetch가 HTTP 요청을 보낸다.
+      loadPosts();
+    </script>
+  </body>
+</html>
