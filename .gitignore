@@ -9,3 +9,15 @@ chrome-extension/
 ignore/
 AGENTS.md
 forum_scraper.py
+
+# 게시판 프로젝트
+.env
+.DS_Store
+.claude/
+
+# 개인 작업 문서 (저장소에 올리지 않음)
+CLAUDE.md
+AI_게시판_도우미_기획.md
+docs/
+design/
+static/demo/

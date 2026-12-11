@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}상세{% endblock %}
+{% block script %}
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js" defer></script>
+<script src="{{ url_for('static', filename='js/detail.js') }}" defer></script>{% endblock %}
+{% block content %}
+<a class="link typo-label1" href="/"><i class="icon" data-icon="arrow-left"></i> 목록</a>
+<div id="status" class="muted typo-body2">불러오는 중...</div>
+<article id="post" data-id="{{ post_id }}" hidden>
+  <div id="tags" class="tags post-tags"></div>
+  <h1 id="title" class="typo-title2"></h1>
+  <div id="meta" class="meta typo-label2"></div>
+  <div id="body" class="body typo-body1-reading"></div>
+
+  <hr class="comment-divider">
+  <section aria-labelledby="comment-heading">
+    <h2 id="comment-heading" class="comment-box-head typo-headline2"></h2>
+    <ul id="comments" class="comment-list"></ul>
+    <p id="comment-empty" class="comment-empty muted typo-body2" hidden>첫 댓글을 남겨 보세요.</p>
+    <form id="comment-form" class="composer">
+      <span id="composer-avatar" class="avatar" aria-hidden="true"><i class="icon" data-icon="person"></i></span>
+      <div class="composer-field">
+        <input name="author" class="composer-input composer-author typo-body1" placeholder="작성자" aria-label="작성자" autocomplete="nickname" required>
+        <textarea name="body" class="composer-input composer-body typo-body1" rows="3" placeholder="댓글 달기..." aria-label="댓글 내용" required></textarea>
+      </div>
+      <button class="btn btn-primary composer-submit typo-label1" type="submit">작성</button>
+      <div id="comment-error" class="error typo-body2" role="alert" hidden></div>
+    </form>
+  </section>
+</article>
+{% endblock %}

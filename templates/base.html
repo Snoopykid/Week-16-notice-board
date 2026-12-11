@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}게시판{% endblock %} · 학습 Q&amp;A</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script src="{{ url_for('static', filename='icons/icons.js') }}" defer></script>
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js" defer></script>
+  <script src="{{ url_for('static', filename='js/common.js') }}" defer></script>
+  {% block script %}{% endblock %}
+</head>
+<body>
+  <header class="header">
+    <a class="logo" href="/"><img src="{{ url_for('static', filename='img/jungle-logo.png') }}" alt="Jungle by KRAFTON, 첫 화면으로"></a>
+    {% block header_action %}<a class="btn btn-secondary typo-label1" href="/write"><i class="icon" data-icon="pencil"></i>글쓰기</a>{% endblock %}
+  </header>
+  <main class="page">{% block content %}{% endblock %}</main>
+</body>
+</html>

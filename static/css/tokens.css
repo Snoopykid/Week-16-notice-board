@@ -1,0 +1,206 @@
+/*
+ * 디자인 토큰 (단일 출처)
+ *
+ * 구조: atomic(원재료 색, 수치) → semantic(용도). 컴포넌트는 semantic 변수만 쓴다.
+ * 메인 컬러: #05D182 (= --atomic-brand-50)
+ *
+ * 토큰 구조, coolNeutral·red·orange·blue 색값, spacing·radius·typography·opacity 단계,
+ * shadow 값은 Montage(wanteddev/montage-web, @montage-ui/theme)를 참고·발췌했다.
+ *   MIT License, Copyright (c) 2026 Wanted Lab, Inc.
+ * brand 스케일은 #05D182를 50에 고정하고 OKLCH 명도 보간으로 생성했다.
+ */
+
+:root {
+  /* =========================================================
+   * 1. ATOMIC: 원재료. 컴포넌트에서 직접 쓰지 않는다.
+   * ========================================================= */
+
+  /* brand: #05D182 기준 생성 (숫자가 작을수록 어둡다) */
+  --atomic-brand-10: #002211;
+  --atomic-brand-20: #013E23;
+  --atomic-brand-30: #046039;
+  --atomic-brand-40: #058753;
+  --atomic-brand-45: #0BB16E;
+  --atomic-brand-50: #05D182;
+  --atomic-brand-60: #5FE19D;
+  --atomic-brand-70: #90ECB6;
+  --atomic-brand-80: #B7F4CE;
+  --atomic-brand-90: #D4F9E2;
+  --atomic-brand-95: #E9FDF0;
+  --atomic-brand-99: #F8FFFA;
+
+  /* common */
+  --atomic-common-0: #000000;
+  --atomic-common-100: #FFFFFF;
+
+  /* coolNeutral (Montage) */
+  --atomic-cool-neutral-10: #171719;
+  --atomic-cool-neutral-15: #1B1C1E;
+  --atomic-cool-neutral-22: #2E2F33;
+  --atomic-cool-neutral-25: #37383C;
+  --atomic-cool-neutral-30: #46474C;
+  --atomic-cool-neutral-40: #5A5C63;
+  --atomic-cool-neutral-50: #70737C;
+  --atomic-cool-neutral-70: #989BA2;
+  --atomic-cool-neutral-90: #C2C4C8;
+  --atomic-cool-neutral-96: #E1E2E4;
+  --atomic-cool-neutral-97: #EAEBEC;
+  --atomic-cool-neutral-98: #F4F4F5;
+  --atomic-cool-neutral-99: #F7F7F8;
+
+  /* red (Montage) */
+  --atomic-red-30: #B00C0C;
+  --atomic-red-40: #E52222;
+  --atomic-red-50: #FF4242;
+  --atomic-red-95: #FEECEC;
+
+  /* blue (Montage): positive 전용. 브랜드 초록과 색상각 104° 차이 */
+  --atomic-blue-40: #0054D1;
+  --atomic-blue-50: #0066FF;
+  --atomic-blue-95: #EAF2FE;
+
+  /* orange (Montage) */
+  --atomic-orange-30: #9C5800;
+  --atomic-orange-50: #FF9200;
+  --atomic-orange-95: #FEF4E6;
+
+  /* =========================================================
+   * 2. SEMANTIC: 용도. 컴포넌트는 여기만 쓴다. (라이트 모드만)
+   * 불투명도 표기: 8자리 hex 끝 2자리 = 알파 (E0=88%, 9C=61%, 47=28%,
+   * 38=22%, 29=16%, 1F=12%, 14=8%, 0D=5%)
+   * ========================================================= */
+
+  /* foreground: 글자, 아이콘 */
+  --semantic-foreground-neutral-primary: var(--atomic-cool-neutral-10);
+  --semantic-foreground-neutral-strong: var(--atomic-common-0);
+  --semantic-foreground-neutral-secondary: #2E2F33E0;   /* coolNeutral-22 @88% */
+  --semantic-foreground-neutral-tertiary: #37383C9C;    /* coolNeutral-25 @61% */
+  --semantic-foreground-neutral-quaternary: #37383C47;  /* coolNeutral-25 @28% */
+  --semantic-foreground-neutral-inverse: var(--atomic-cool-neutral-99);
+
+  --semantic-foreground-brand-primary: var(--atomic-brand-40);  /* 흰 배경 위 브랜드 글자, 링크 (4.57:1) */
+  --semantic-foreground-brand-strong: var(--atomic-brand-30);   /* brand-subtle 배경 위 글자는 반드시 이것 (7.22:1) */
+  --semantic-foreground-on-brand: var(--atomic-cool-neutral-10); /* 브랜드 채움 위 글자 (8.91:1). 흰 글자 금지 */
+
+  --semantic-foreground-positive-primary: var(--atomic-blue-40); /* 브랜드 초록과 겹치지 않게 파랑 (흰 배경 6.59:1) */
+  --semantic-foreground-cautionary-primary: var(--atomic-orange-30);
+  --semantic-foreground-negative-primary: var(--atomic-red-40);
+  --semantic-foreground-negative-strong: var(--atomic-red-30);
+  --semantic-foreground-disable-primary: #37383C29;     /* coolNeutral-25 @16% */
+  --semantic-foreground-inactive-primary: var(--atomic-cool-neutral-70);
+
+  /* background: 페이지 바탕 */
+  --semantic-background-neutral-primary: var(--atomic-common-100);
+  --semantic-background-neutral-secondary: var(--atomic-cool-neutral-99);
+
+  /* surface: 카드, 패널, 버튼 채움 */
+  --semantic-surface-neutral-primary: var(--atomic-common-100);
+  --semantic-surface-neutral-secondary: #70737C14;      /* coolNeutral-50 @8% */
+  --semantic-surface-neutral-tertiary: #70737C0D;       /* coolNeutral-50 @5% */
+  --semantic-surface-neutral-strong: #70737C29;         /* coolNeutral-50 @16% */
+  --semantic-surface-neutral-inverse: var(--atomic-cool-neutral-15);
+
+  --semantic-surface-elevated-primary: var(--atomic-common-100);
+
+  --semantic-surface-brand-primary: var(--atomic-brand-50);  /* 기본 버튼 채움 */
+  --semantic-surface-brand-strong: var(--atomic-brand-45);   /* hover, pressed (글자는 계속 on-brand, 6.42:1) */
+  --semantic-surface-brand-subtle: var(--atomic-brand-95);   /* 연한 브랜드 배경 (AI 패널, 태그 칩) */
+  --semantic-surface-brand-subtle-hover: var(--atomic-brand-90); /* AI 버튼 hover */
+
+  --semantic-surface-positive-primary: var(--atomic-blue-95);
+  --semantic-surface-cautionary-primary: var(--atomic-orange-95);
+  --semantic-surface-negative-primary: var(--atomic-red-95);
+  --semantic-surface-disable-primary: var(--atomic-cool-neutral-98);
+
+  /* line: 테두리, 구분선 */
+  --semantic-line-neutral-primary: #70737C38;           /* coolNeutral-50 @22% */
+  --semantic-line-neutral-secondary: #70737C29;         /* @16% */
+  --semantic-line-neutral-tertiary: #70737C14;          /* @8% */
+  --semantic-line-brand-primary: #05D1826E;             /* brand-50 @43% */
+  --semantic-line-brand-strong: var(--atomic-brand-50);  /* 글쓰기 입력칸 포커스 선 */
+  --semantic-line-brand-focus: #05D1821F;               /* brand-50 @12%, 포커스 링 바깥 */
+  --semantic-line-negative-primary: #FF42426E;          /* red-50 @43% */
+  --semantic-line-positive-primary: #0066FF6E;          /* blue-50 @43% */
+  --semantic-line-cautionary-primary: #FF92006E;        /* orange-50 @43% */
+
+  /* effect */
+  --semantic-effect-dimmer: #17171985;                  /* coolNeutral-10 @52%, 모달 뒤 */
+
+  /* elevation: shadow (Montage normal) */
+  --semantic-shadow-xsmall: 0px 1px 2px -1px #1717171A;
+  --semantic-shadow-small: 0px 2px 4px -2px #1717170F, 0px 4px 6px -1px #1717170F;
+  --semantic-shadow-medium: 0px 4px 6px -2px #17171712, 0px 10px 15px -3px #17171712;
+  --semantic-shadow-large: 0px 6px 10px -4px #17171714, 0px 16px 24px -6px #17171714;
+
+  /* =========================================================
+   * 3. SPACING / RADIUS (Montage 단계)
+   * ========================================================= */
+  --spacing-0: 0px;
+  --spacing-2: 2px;
+  --spacing-4: 4px;
+  --spacing-6: 6px;
+  --spacing-8: 8px;
+  --spacing-12: 12px;
+  --spacing-16: 16px;
+  --spacing-20: 20px;
+  --spacing-24: 24px;
+  --spacing-32: 32px;
+  --spacing-40: 40px;
+  --spacing-48: 48px;
+  --spacing-64: 64px;
+
+  --radius-4: 4px;
+  --radius-8: 8px;
+  --radius-12: 12px;
+  --radius-16: 16px;
+  --radius-full: 9999px;
+
+  /* =========================================================
+   * 4. TYPOGRAPHY (Montage 스케일. 글꼴은 이 프로젝트의 선택)
+   * ========================================================= */
+  --font-family-base: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
+    "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-family-mono: "JetBrains Mono", "D2Coding", ui-monospace, Menlo, monospace;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 600;   /* heading 이하 */
+  --font-weight-heavy: 700;  /* title 이상 */
+
+  /* 각 변형: size / line-height / letter-spacing */
+  --typography-title2-size: 1.75rem;       --typography-title2-line-height: 2.375rem;  --typography-title2-letter-spacing: -0.0236em;
+  --typography-title3-size: 1.5rem;        --typography-title3-line-height: 2rem;      --typography-title3-letter-spacing: -0.023em;
+  --typography-heading1-size: 1.375rem;    --typography-heading1-line-height: 1.875rem; --typography-heading1-letter-spacing: -0.0194em;
+  --typography-heading2-size: 1.25rem;     --typography-heading2-line-height: 1.75rem;  --typography-heading2-letter-spacing: -0.012em;
+  --typography-headline1-size: 1.125rem;   --typography-headline1-line-height: 1.625rem; --typography-headline1-letter-spacing: -0.002em;
+  --typography-headline2-size: 1.0625rem;  --typography-headline2-line-height: 1.5rem;  --typography-headline2-letter-spacing: 0em;
+  --typography-body1-size: 1rem;           --typography-body1-line-height: 1.5rem;      --typography-body1-letter-spacing: 0.0057em;
+  --typography-body1-reading-size: 1rem;   --typography-body1-reading-line-height: 1.625rem; --typography-body1-reading-letter-spacing: 0.0057em;
+  --typography-body2-size: 0.9375rem;      --typography-body2-line-height: 1.375rem;    --typography-body2-letter-spacing: 0.0096em;
+  --typography-label1-size: 0.875rem;      --typography-label1-line-height: 1.25rem;    --typography-label1-letter-spacing: 0.0145em;
+  --typography-label2-size: 0.8125rem;     --typography-label2-line-height: 1.125rem;   --typography-label2-letter-spacing: 0.0194em;
+  --typography-caption1-size: 0.75rem;     --typography-caption1-line-height: 1rem;     --typography-caption1-letter-spacing: 0.0252em;
+
+  /* =========================================================
+   * 5. 기타
+   * ========================================================= */
+  --z-index-header: 1100;
+  --z-index-modal: 1300;
+  --motion-duration-fast: 120ms;
+  --motion-duration-normal: 200ms;
+  --motion-easing: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 타이포그래피 유틸리티: 클래스 하나로 size/line-height/letter-spacing을 함께 건다 */
+.typo-title2   { font-size: var(--typography-title2-size);   line-height: var(--typography-title2-line-height);   letter-spacing: var(--typography-title2-letter-spacing);   font-weight: var(--font-weight-heavy); }
+.typo-title3   { font-size: var(--typography-title3-size);   line-height: var(--typography-title3-line-height);   letter-spacing: var(--typography-title3-letter-spacing);   font-weight: var(--font-weight-heavy); }
+.typo-heading1 { font-size: var(--typography-heading1-size); line-height: var(--typography-heading1-line-height); letter-spacing: var(--typography-heading1-letter-spacing); font-weight: var(--font-weight-bold); }
+.typo-heading2 { font-size: var(--typography-heading2-size); line-height: var(--typography-heading2-line-height); letter-spacing: var(--typography-heading2-letter-spacing); font-weight: var(--font-weight-bold); }
+.typo-headline1 { font-size: var(--typography-headline1-size); line-height: var(--typography-headline1-line-height); letter-spacing: var(--typography-headline1-letter-spacing); font-weight: var(--font-weight-bold); }
+.typo-headline2 { font-size: var(--typography-headline2-size); line-height: var(--typography-headline2-line-height); letter-spacing: var(--typography-headline2-letter-spacing); font-weight: var(--font-weight-bold); }
+.typo-body1    { font-size: var(--typography-body1-size);    line-height: var(--typography-body1-line-height);    letter-spacing: var(--typography-body1-letter-spacing); }
+.typo-body1-reading { font-size: var(--typography-body1-reading-size); line-height: var(--typography-body1-reading-line-height); letter-spacing: var(--typography-body1-reading-letter-spacing); }
+.typo-body2    { font-size: var(--typography-body2-size);    line-height: var(--typography-body2-line-height);    letter-spacing: var(--typography-body2-letter-spacing); }
+.typo-label1   { font-size: var(--typography-label1-size);   line-height: var(--typography-label1-line-height);   letter-spacing: var(--typography-label1-letter-spacing); font-weight: var(--font-weight-medium); }
+.typo-label2   { font-size: var(--typography-label2-size);   line-height: var(--typography-label2-line-height);   letter-spacing: var(--typography-label2-letter-spacing); font-weight: var(--font-weight-medium); }
+.typo-caption1 { font-size: var(--typography-caption1-size); line-height: var(--typography-caption1-line-height); letter-spacing: var(--typography-caption1-letter-spacing); }

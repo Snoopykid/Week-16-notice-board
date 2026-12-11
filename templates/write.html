@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}글쓰기{% endblock %}
+{% block script %}<script src="{{ url_for('static', filename='js/write.js') }}" defer></script>{% endblock %}
+{% block header_action %}{% endblock %}
+{% block content %}
+<div class="write-layout">
+<section>
+<a class="back-link typo-label1" href="/"><i class="icon" data-icon="arrow-left"></i>목록으로</a>
+<header class="write-head">
+  <h1 class="typo-title3">어떤 글을 쓰시나요?</h1>
+  <p class="typo-body2 muted">태그는 쉼표로 구분해 주세요. 본문은 마크다운으로 저장돼요.</p>
+</header>
+<form id="write-form" class="write-form">
+  <div class="field-row">
+    <div>
+      <label class="field-label typo-label1" for="post-author">작성자</label>
+      <div class="field typo-body2"><i class="icon" data-icon="person"></i><input id="post-author" name="author" placeholder="예: oz" required></div>
+    </div>
+    <div>
+      <label class="field-label typo-label1" for="post-tags">태그</label>
+      <div class="field typo-body2"><i class="icon" data-icon="tag"></i><input id="post-tags" name="tags" placeholder="쉼표로 구분 (예: OS, 스레드)"></div>
+    </div>
+  </div>
+  <div>
+    <label class="field-label typo-headline2" for="post-title">제목</label>
+    <div class="field typo-body1"><input id="post-title" name="title" placeholder="글 제목을 적어 주세요" required></div>
+  </div>
+  <div>
+    <div class="editor">
+      <div class="toolbar typo-label1" role="toolbar" aria-label="본문 서식">
+        <span class="tool-select">
+          <button type="button" id="block-style" class="typo-label1" aria-haspopup="menu" aria-expanded="false" data-tip="스타일"><span>본문</span></button>
+          <div class="style-menu typo-label1" role="menu" aria-label="문단 스타일" hidden>
+            <button type="button" role="menuitemradio" aria-checked="true" data-prefix="">본문<i class="icon" data-icon="check"></i></button>
+            <button type="button" role="menuitemradio" aria-checked="false" data-prefix="# ">제목 1<i class="icon" data-icon="check"></i></button>
+            <button type="button" role="menuitemradio" aria-checked="false" data-prefix="## ">제목 2<i class="icon" data-icon="check"></i></button>
+            <button type="button" role="menuitemradio" aria-checked="false" data-prefix="### ">제목 3<i class="icon" data-icon="check"></i></button>
+          </div>
+        </span>
+        <span class="tool-sep" aria-hidden="true"></span>
+        <button type="button" class="tool tool-bold" data-cmd="bold" aria-label="굵게" data-tip="굵게 ⌘B">B</button>
+        <button type="button" class="tool tool-italic" data-cmd="italic" aria-label="기울임" data-tip="기울임 ⌘I">I</button>
+        <button type="button" class="tool tool-strike" data-cmd="strike" aria-label="취소선" data-tip="취소선">S</button>
+        <span class="tool-sep" aria-hidden="true"></span>
+        <button type="button" class="tool tool-text" data-cmd="link" aria-label="링크" data-tip="링크">링크</button>
+        <button type="button" class="tool tool-text" data-cmd="quote" aria-label="인용" data-tip="인용">인용</button>
+        <span class="tool-sep" aria-hidden="true"></span>
+        <button type="button" class="tool" data-cmd="ul" aria-label="글머리 목록" data-tip="글머리 목록"><i class="icon" data-icon="list"></i></button>
+        <button type="button" class="tool" data-cmd="ol" aria-label="번호 목록" data-tip="번호 목록">1.</button>
+        <span class="tool-sep" aria-hidden="true"></span>
+        <button type="button" class="tool" data-cmd="code" aria-label="인라인 코드" data-tip="인라인 코드"><i class="icon" data-icon="code"></i></button>
+        <button type="button" class="tool tool-text" data-cmd="codeblock" aria-label="코드 블록" data-tip="코드 블록">블록</button>
+        <span class="tool-history">
+          <button type="button" class="tool" data-cmd="undo" aria-label="되돌리기" data-tip="되돌리기"><i class="icon" data-icon="flip-backward"></i></button>
+          <button type="button" class="tool tool-redo" data-cmd="redo" aria-label="다시 실행" data-tip="다시 실행"><i class="icon" data-icon="flip-backward"></i></button>
+        </span>
+      </div>
+      <textarea id="post-body" name="body" aria-label="본문" class="typo-body1-reading" rows="14" placeholder="본문을 적어 주세요" required></textarea>
+    </div>
+  </div>
+  <div id="write-error" class="error typo-body2" hidden></div>
+  <button class="btn btn-primary btn-block typo-label1" type="submit">게시하기</button>
+</form>
+</section>
+<aside class="ai-panel" aria-labelledby="ai-panel-title">
+  <h2 id="ai-panel-title" class="typo-heading2"><i class="icon" data-icon="sparkle"></i> AI 점검</h2>
+  <div class="ai-empty">
+    <p class="typo-body2 muted">AI 점검은 아직 준비 중이에요.</p>
+  </div>
+</aside>
+</div>
+{% endblock %}
