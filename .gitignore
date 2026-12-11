@@ -9,3 +9,9 @@ chrome-extension/
 ignore/
 AGENTS.md
 forum_scraper.py
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.superpowers/
+.mongo-test/

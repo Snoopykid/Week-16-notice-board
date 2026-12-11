@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>송하우의 뇌</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='board.css') }}">
+  <script src="{{ url_for('static', filename='board.js') }}" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="#">🧠 송하우의 뇌</a><a class="button" href="#write">+ 학습 기록 남기기</a></header>
+  <main>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="list-view"><div class="section-heading"><h2>학습 노트 <span id="count"></span></h2></div><div id="posts" class="posts"></div></section>
+    <section id="detail-view" hidden>
+      <a href="#" class="back">← 전체 기록</a>
+      <article><div id="detail-tags" class="tags"></div><h1 id="detail-title" tabindex="-1"></h1><p id="detail-meta" class="meta"></p><p id="detail-body" class="body"></p><div class="actions"><button disabled title="Day 5에서 연결됩니다">AI로 댓글 흐름 요약 · 준비 중</button><a id="edit-post" class="button secondary">수정</a><button id="delete-post" class="danger" type="button">삭제</button></div></article>
+      <h2>함께 생각하기 <span id="comment-count"></span></h2><div id="comments"></div>
+      <form id="comment-form"><label>작성자 <input name="author" maxlength="40" placeholder="익명 (선택)"></label><label>댓글 <textarea name="body" required maxlength="500" rows="3" placeholder="생각이나 질문을 나눠 주세요."></textarea></label><button type="submit">댓글 남기기</button></form>
+    </section>
+    <section id="write-view" hidden><a href="#" class="back">← 전체 기록</a><h2 id="write-title" tabindex="-1">새로운 학습 기록</h2><p class="meta">질문도 좋은 기록이에요. 오늘 이해한 내용을 남겨 보세요.</p>
+      <form id="post-form"><label>제목 <input name="title" required maxlength="120" placeholder="어떤 개념을 배웠나요?"></label><label>본문 <textarea name="body" required maxlength="4000" rows="10" placeholder="배운 개념, 궁금한 점, 함께 나누고 싶은 내용을 적어 주세요."></textarea></label><div class="form-row"><label>태그 <input name="tags" placeholder="3주차, BFS (쉼표로 구분, 최대 8개)"></label><label>작성자 <input name="author" maxlength="40" placeholder="익명 (선택)"></label></div><div class="actions"><button type="submit">기록 저장하기</button><a id="cancel-post" class="button secondary" href="#">취소</a></div></form>
+    </section>
+  </main>
+  <footer>송하우의 뇌</footer>
+</body>
+</html>
