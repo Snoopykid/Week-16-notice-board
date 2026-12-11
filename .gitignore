@@ -1,0 +1,11 @@
+.forum-chrome-profile/
+forum_output/
+__pycache__/
+.venv/
+
+.codex/
+.forum-chrome-profile/
+chrome-extension/
+ignore/
+AGENTS.md
+forum_scraper.py
