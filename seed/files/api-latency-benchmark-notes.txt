@@ -1,0 +1,27 @@
+[성능 점검 기록] 주문 목록 조회 API(GET /v1/orders) 지연 분석 메모
+기록일: 2026-12-09
+담당: 누리랩스 백엔드팀
+
+1. 현상 요약
+- 최근 2주간 주문 누적 건수가 120만 건을 넘으면서 관리자 및 사용자 주문 내역 조회 응답 시간이 급증함.
+- 2026-12-08 기준 실측 지표 (최근 24시간, 총 호출 48,200건):
+  * 평균 응답 시간: 215ms
+  * p95 응답 시간: 490ms
+  * p99 응답 시간: 1,180ms
+- 목표 기준: 2026-12-22(화) 18:00 배포 전까지 p95 180ms 이하, p99 450ms 이하로 단축.
+
+2. 병목 원인 (EXPLAIN ANALYZE 확인 결과)
+- 쿼리 조건: WHERE account_id = $1 AND status IN ('PAID', 'SHIPPING') ORDER BY ordered_at DESC LIMIT 20 OFFSET $2
+- 현재 인덱스는 idx_orders_account_id 단일 컬럼만 존재하여, 주문이 많은 계정(상위 5%, 계정당 3,000건 이상)에서 Bitmap Heap Scan 이후 Sort 비용이 전체 실행 시간의 74%를 차지함.
+- 페이지네이션에서 OFFSET이 200 이상일 때 불필요한 행 스캔과 주문 상품 요약 서브쿼리 N+1 조회가 함께 발생함.
+
+3. 개선 작업 조건
+- 복합 인덱스 후보: (account_id, ordered_at DESC) INCLUDE (status, total_amount)
+- 스테이징 DB(주문 150만 건 복제본)에서 CREATE INDEX CONCURRENTLY 소요 시간과 인덱스 용량 증가분을 먼저 측정할 것.
+- OFFSET 기반 조회는 기존 화면 호환을 위해 유지하되, cursor(last_ordered_at, last_id) 파라미터를 병행 지원하도록 응답 스키마 초안 작성.
+- 주문 상품 요약은 단일 배치 쿼리(WHERE order_id = ANY($1))로 합쳐 쿼리 호출 횟수를 요청당 최대 2회로 제한.
+
+4. 검증 및 공유 기준
+- k6 부하 스크립트로 동시 가상 사용자 30명, 5분간 호출 테스트 실행 후 변경 전후 p50/p95/p99 비교표 작성.
+- 실행 계획에서 외부 Sort 노드가 제거되고 Index Scan Backward로 전환되었는지 캡처 첨부.
+- 인덱스 추가 시 쓰기 처리량(주문 생성 TPS) 저하가 5% 이내인지 함께 확인.
