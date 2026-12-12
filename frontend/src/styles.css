@@ -213,3 +213,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* 활동 시간 */
 .slot-row { display: flex; align-items: flex-end; gap: 12px; }
+
+/* 자료 처리 상태 */
+.source-status { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; align-self: flex-start; }
+.source-status.is-processing { color: var(--muted); }
+.source-status.is-failed { color: var(--danger); }
+.file-row { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; }
+.file-name { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+a.btn { text-decoration: none; }

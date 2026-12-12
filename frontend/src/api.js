@@ -10,7 +10,9 @@ export class ApiError extends Error {
 
 export async function api(path, { method = 'GET', body } = {}) {
   const options = { method };
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    options.body = body; // multipart 경계는 브라우저가 Content-Type에 넣는다
+  } else if (body !== undefined) {
     options.headers = { 'Content-Type': 'application/json' };
     options.body = JSON.stringify(body);
   }

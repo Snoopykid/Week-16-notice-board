@@ -4,12 +4,16 @@
 LLM 활용 기술을 배우는 과제입니다. RAG, MCP, Agent가 실제 서비스 기능으로 어떻게 연결되는지 직접 구현해 보는 것입니다.
 
 # 사용 기술
+- Frontend : React 19, React DOM, JavaScript/JSX
+- Server : Node.js, Vite 8
+- Backend : Python, Flask 3, psycopg 3, python-dotenv
+- DB : PostgreSQL 17, Docker compose, pgvector
 
 # 실행 방법 
 
-## 일정 관리 웹앱 실행 (1단계: 캘린더·목표 CRUD)
+## 일정 관리 웹앱 실행
 
-현재 구현 범위는 1단계입니다. 주간 캘린더, 목표 목록·상세·작성, 메모, 기본 활동 시간을 제공합니다. AI·RAG·MCP는 아직 없습니다. 아래 명령은 Windows PowerShell에서 프로젝트 루트를 기준으로 합니다. Docker Desktop, Python, Node.js가 필요합니다.
+주간 캘린더, 목표 목록·상세·작성, 메모, 기본 활동 시간을 제공합니다. 아래 명령은 Windows PowerShell에서 프로젝트 루트를 기준으로 합니다. Docker Desktop, Python, Node.js가 필요합니다.
 
 ### 처음 한 번
 
@@ -32,13 +36,21 @@ docker compose up -d --wait
 .venv\Scripts\python.exe -m backend.seed
 
 # 2) API 서버: http://127.0.0.1:5000
-.venv\Scripts\python.exe -m flask --app backend.app run --host 127.0.0.1 --port 5000
+.venv\Scripts\python.exe -m flask --app backend.app:create_app run --host 127.0.0.1 --port 5000 --no-reload
 
 # 3) 화면: http://localhost:5173 (/api는 5000으로 proxy)
 cd frontend; npm run dev
 ```
 
 브라우저에서 `http://localhost:5173`을 엽니다.
+
+### 2단계 실행 (문서 색인과 검색)
+
+로컬 `.env`에 `OPENAI_API_KEY`를 설정하고 위 명령으로 Flask를 실행합니다. 실패한 자료를 일괄 재등록하면 실행 중인 Flask 워커가 색인합니다. 한 목표로 범위를 좁히려면 `--goal-id <UUID>`를 추가합니다.
+
+```powershell
+.venv\Scripts\python.exe -m backend.rag_index --retry-failed
+```
 
 ### 테스트
 

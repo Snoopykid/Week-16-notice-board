@@ -3,28 +3,44 @@ import { api } from './api.js';
 import { formatDate, formatDateTime, formatMinutes, formatTime } from './time.js';
 import ErrorMessage from './ErrorMessage.jsx';
 import { TagList } from './GoalList.jsx';
+import { ACCEPTED_EXTENSIONS, formatBytes, hasProcessing, uploadProblem } from './sources.js';
 
 const BASIS_LABELS = { source: '자료 근거', estimate: 'AI 추정', user: '직접 입력' };
 
 // 목표 상세 데이터(goal)는 이 화면이 소유한다.
-// 메모 작성·수정·삭제는 goal.version을 goal_version으로 보내고, 성공하면 상세를 다시 불러와 version을 맞춘다.
+// 메모·파일 쓰기는 goal.version을 goal_version으로 보내고, 성공하면 상세를 다시 불러와 version을 맞춘다.
 export default function GoalDetail({ goalId, onEdit, onDeleted, onBack }) {
   const [goal, setGoal] = useState(null);
   const [error, setError] = useState(null);
   const [deletePreview, setDeletePreview] = useState(null);
 
+  const fetchGoal = useCallback(async () => {
+    const next = await api(`/goals/${goalId}`);
+    // 폴링 응답이 쓰기 뒤의 재조회보다 늦게 와도 옛 version으로 되돌리지 않는다.
+    setGoal((prev) => (prev && next.version < prev.version ? prev : next));
+  }, [goalId]);
+
   const loadGoal = useCallback(async () => {
     setError(null);
     try {
-      setGoal(await api(`/goals/${goalId}`));
+      await fetchGoal();
     } catch (loadError) {
       setError(loadError);
     }
-  }, [goalId]);
+  }, [fetchGoal]);
 
   useEffect(() => {
     loadGoal();
   }, [loadGoal]);
+
+  // 계약 5.1: processing 자료가 있을 때만 2초 뒤 다시 조회한다. 새 goal이 오면 다시 판단하고, 화면을 떠나면 타이머를 지운다.
+  // 폴링 실패는 화면 위 오류로 보여 주고 거기서 멈춘다(다음 쓰기나 새로고침 때 다시 시작).
+  const processing = hasProcessing(goal);
+  useEffect(() => {
+    if (!processing) return undefined;
+    const timer = setTimeout(() => fetchGoal().catch(setError), 2000);
+    return () => clearTimeout(timer);
+  }, [goal, processing, fetchGoal]);
 
   async function openDeletePreview() {
     setError(null);
@@ -72,10 +88,12 @@ export default function GoalDetail({ goalId, onEdit, onDeleted, onBack }) {
       <section className="detail-section" aria-labelledby="goal-body-title">
         <h2 id="goal-body-title">본문</h2>
         {goal.body ? <p className="prose">{goal.body}</p> : <p className="muted">본문이 없습니다.</p>}
+        <GoalSourceStatus goal={goal} onChanged={loadGoal} />
       </section>
 
       <TaskSection tasks={goal.tasks} />
       <NoteSection goal={goal} onChanged={loadGoal} />
+      <FileSection goal={goal} onChanged={loadGoal} />
 
       {deletePreview && (
         <DeleteGoalDialog
@@ -126,10 +144,8 @@ function TaskSection({ tasks }) {
   );
 }
 
-function NoteSection({ goal, onChanged }) {
-  const [newBody, setNewBody] = useState('');
-  const [editingId, setEditingId] = useState(null);
-  const [editingBody, setEditingBody] = useState('');
+// 쓰기 요청 하나를 실행하고 성공하면 상세를 다시 불러온다. 실패는 그 영역의 error로 보여 준다.
+function useAction(onChanged) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -147,6 +163,44 @@ function NoteSection({ goal, onChanged }) {
       setBusy(false);
     }
   }
+
+  return { busy, error, setError, run };
+}
+
+const retrySource = (goalId, sourceId) => api(`/goals/${goalId}/sources/${sourceId}/retry`, { method: 'POST', body: {} });
+
+// 자료 처리 상태. ready는 readyLabel이 있을 때만 조용히 보여 준다.
+function SourceStatus({ status, failure, readyLabel, busy, onRetry }) {
+  if (status === 'processing') return <span className="source-status is-processing">검색용 처리 중…</span>;
+  if (status === 'failed') {
+    return (
+      <span className="source-status is-failed">
+        처리 실패{failure?.message ? `: ${failure.message}` : ''}
+        {onRetry && <button type="button" className="btn btn-small" disabled={busy} onClick={onRetry}>다시 시도</button>}
+      </span>
+    );
+  }
+  if (status === 'ready' && readyLabel) return <span className="muted">{readyLabel}</span>;
+  return null;
+}
+
+function GoalSourceStatus({ goal, onChanged }) {
+  const { busy, error, setError, run } = useAction(onChanged);
+  const source = goal.sources?.find((item) => item.kind === 'goal');
+  if (!source) return null;
+  return (
+    <>
+      <SourceStatus status={source.status} failure={source.failure} busy={busy} onRetry={() => run(() => retrySource(goal.id, source.id))} />
+      <ErrorMessage error={error} onReload={() => { setError(null); onChanged(); }} />
+    </>
+  );
+}
+
+function NoteSection({ goal, onChanged }) {
+  const [newBody, setNewBody] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [editingBody, setEditingBody] = useState('');
+  const { busy, error, setError, run } = useAction(onChanged);
 
   async function handleCreate(submitEvent) {
     submitEvent.preventDefault();
@@ -169,7 +223,9 @@ function NoteSection({ goal, onChanged }) {
       <h2 id="notes-title">추가 메모 <span className="muted">{goal.notes.length}개</span></h2>
       <ErrorMessage error={error} onReload={() => { setError(null); onChanged(); }} />
       <ul className="note-list">
-        {goal.notes.map((note) => (
+        {goal.notes.map((note) => {
+          const source = goal.sources?.find((item) => item.note_id === note.id);
+          return (
           <li key={note.id} className="note-item">
             {editingId === note.id ? (
               <>
@@ -187,13 +243,15 @@ function NoteSection({ goal, onChanged }) {
                 <p className="prose">{note.body}</p>
                 <div className="note-footer">
                   <span className="muted">{formatDateTime(note.created_at)}{note.updated_at !== note.created_at && ' (수정됨)'}</span>
+                  {source && <SourceStatus status={source.status} failure={source.failure} busy={busy} onRetry={() => run(() => retrySource(goal.id, source.id))} />}
                   <button type="button" className="btn btn-small" onClick={() => { setEditingId(note.id); setEditingBody(note.body); }}>수정</button>
                   <button type="button" className="btn btn-small btn-danger" disabled={busy} onClick={() => handleDelete(note.id)}>삭제</button>
                 </div>
               </>
             )}
           </li>
-        ))}
+          );
+        })}
       </ul>
       <form onSubmit={handleCreate} className="form">
         <label className="field">
@@ -202,6 +260,71 @@ function NoteSection({ goal, onChanged }) {
         </label>
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={busy || newBody.trim() === ''}>메모 추가</button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+// 계약 5.1·10.1: 파일 1개씩 multipart(file, goal_version)로 올리고, 삭제는 확인 뒤 goal_version을 보낸다.
+function FileSection({ goal, onChanged }) {
+  const inputRef = useRef(null);
+  const { busy, error, setError, run } = useAction(onChanged);
+  const files = goal.files ?? [];
+
+  async function handleUpload(submitEvent) {
+    submitEvent.preventDefault();
+    const file = inputRef.current.files[0];
+    const problem = uploadProblem(file, files.length);
+    if (problem) {
+      setError({ message: problem });
+      return;
+    }
+    const form = new FormData();
+    form.append('file', file);
+    form.append('goal_version', String(goal.version));
+    const ok = await run(() => api(`/goals/${goal.id}/files`, { method: 'POST', body: form }));
+    if (ok) inputRef.current.value = '';
+  }
+
+  function handleDelete(file) {
+    if (!window.confirm(`“${file.original_name}” 파일을 삭제할까요? 검색용 자료도 함께 지워지고 복원할 수 없습니다.`)) return;
+    run(() => api(`/goals/${goal.id}/files/${file.id}`, { method: 'DELETE', body: { goal_version: goal.version } }));
+  }
+
+  return (
+    <section className="detail-section" aria-labelledby="files-title">
+      <h2 id="files-title">참고 파일 <span className="muted">{files.length}개</span></h2>
+      <ErrorMessage error={error} onReload={() => { setError(null); onChanged(); }} />
+      {files.length === 0 && <p className="muted">첨부한 파일이 없습니다.</p>}
+      <ul className="note-list">
+        {files.map((file) => (
+          <li key={file.id} className="note-item file-row">
+            <span className="file-name">{file.original_name}</span>
+            <span className="muted">{formatBytes(file.size_bytes)}</span>
+            <SourceStatus
+              status={file.status}
+              failure={file.failure}
+              readyLabel="검색 가능"
+              busy={busy}
+              onRetry={() => run(() => retrySource(goal.id, file.source_id))}
+            />
+            <a className="btn btn-small" href={`/api/goals/${goal.id}/files/${file.id}/content`}>
+              다운로드<span className="visually-hidden"> {file.original_name}</span>
+            </a>
+            <button type="button" className="btn btn-small btn-danger" disabled={busy} onClick={() => handleDelete(file)}>
+              삭제<span className="visually-hidden"> {file.original_name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={handleUpload} className="form">
+        <label className="field">
+          <span>파일 추가 <span className="muted">TXT·MD·PDF, 10 MiB 이하, 목표당 최대 20개</span></span>
+          <input ref={inputRef} type="file" accept={ACCEPTED_EXTENSIONS.join(',')} onChange={() => setError(null)} />
+        </label>
+        <div className="form-actions">
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? '처리 중…' : '파일 올리기'}</button>
         </div>
       </form>
     </section>

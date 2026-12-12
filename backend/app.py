@@ -2,16 +2,16 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import psycopg
-from flask import Flask, request
+from flask import Flask, request, send_file
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
 
-from backend import schedule_store
+from backend import file_store, knowledge_store, rag_index, schedule_store
 from backend.db import transaction
 from backend.validation import (
     AVAILABILITY_FIELDS, EVENT_FIELDS, GOAL_FIELDS, NOTE_BODY, ApiError,
     appointment_kind, check_fields, event_query, pagination, positive_version,
-    require_confirmation, require_version,
+    invalid, require_confirmation, require_version,
 )
 
 
@@ -27,6 +27,13 @@ app = Flask(__name__)
 app.json = CalendarJSON(app)
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
+
+
+def create_app():
+    if "knowledge_worker" not in app.extensions:
+        rag_index.start_worker()
+        app.extensions["knowledge_worker"] = True
+    return app
 
 
 @app.errorhandler(ApiError)
@@ -97,6 +104,7 @@ def create_goal():
     values = parse_json_body(GOAL_FIELDS, "title", "due_at")
     with transaction(write=True) as db:
         goal = schedule_store.insert(db, "goals", **values)
+        knowledge_store.refresh_source(db, "goal", goal["id"])
     return schedule_store.goal_summary(goal, []), 201
 
 
@@ -108,10 +116,12 @@ def goal_detail(goal_id):
         notes = db.execute("""
             SELECT * FROM notes WHERE goal_id = %s ORDER BY created_at DESC, id
         """, (goal_id,)).fetchall()
+        files = file_store.goal_files(db, goal_id)
+        sources = knowledge_store.goal_sources(db, goal_id)
         windows, inherited = schedule_store.effective_windows(db, goal_id)
     return {
         **schedule_store.goal_summary(goal, tasks), "tasks": tasks, "notes": notes,
-        "files": [], "sources": [],
+        "files": files, "sources": sources,
         "availability": schedule_store.availability(goal_id, goal["version"], windows, inherited),
     }
 
@@ -123,10 +133,13 @@ def patch_goal(goal_id):
     with transaction(write=True) as db:
         goal = schedule_store.get_goal(db, goal_id)
         require_version(goal, version)
+        content_changed = any(key != "due_at" and value != goal[key] for key, value in values.items())
         if "due_at" in values and values["due_at"] != goal["due_at"]:
             schedule_store.check_schedule(db, goal_id, due_at=values["due_at"])
         if values:
             goal = schedule_store.update(db, "goals", goal_id, versioned=True, **values)
+        if content_changed:
+            knowledge_store.refresh_source(db, "goal", goal_id)
         tasks = schedule_store.list_tasks(db, [goal_id]).get(goal_id, [])
     return schedule_store.goal_summary(goal, tasks)
 
@@ -139,7 +152,10 @@ def deletion_preview(goal_id):
             SELECT (SELECT count(*) FROM tasks WHERE goal_id = %(goal)s) AS tasks,
                    (SELECT count(*) FROM events WHERE goal_id = %(goal)s) AS events,
                    (SELECT count(*) FROM notes WHERE goal_id = %(goal)s) AS notes,
-                   0 AS files, 0 AS conversations, 0 AS chunks
+                   (SELECT count(*) FROM files WHERE goal_id = %(goal)s) AS files,
+                   0 AS conversations,
+                   (SELECT count(*) FROM chunks c JOIN knowledge_sources s ON c.source_id = s.id
+                    WHERE s.goal_id = %(goal)s) AS chunks
         """, {"goal": goal_id}).fetchone()
     return {"goal_id": goal_id, "version": goal["version"], "counts": counts}
 
@@ -151,6 +167,7 @@ def delete_goal(goal_id):
         row = db.execute("SELECT version FROM goals WHERE id = %s FOR UPDATE", (goal_id,)).fetchone()
         goal = schedule_store.require_found(row)
         require_version(goal, values["version"])
+        file_store.enqueue_deletions(db, goal_id)
         db.execute("DELETE FROM goals WHERE id = %s", (goal_id,))
     return "", 204
 
@@ -161,6 +178,7 @@ def create_note(goal_id):
     with transaction(write=True) as db:
         require_version(schedule_store.get_goal(db, goal_id), values["goal_version"])
         note = schedule_store.insert(db, "notes", goal_id=goal_id, body=values["body"])
+        knowledge_store.refresh_source(db, "note", goal_id, note_id=note["id"])
         goal = schedule_store.update(db, "goals", goal_id, versioned=True)
     return {"note": note, "goal_version": goal["version"]}, 201
 
@@ -182,8 +200,82 @@ def change_note(goal_id, note_id):
             schedule_store.update(db, "goals", goal_id, versioned=True)
             return "", 204
         note = schedule_store.update(db, "notes", note_id, body=values["body"])
+        knowledge_store.refresh_source(db, "note", goal_id, note_id=note_id)
         goal = schedule_store.update(db, "goals", goal_id, versioned=True)
     return {"note": note, "goal_version": goal["version"]}
+
+
+@app.post("/api/goals/<uuid:goal_id>/files")
+def upload_file(goal_id):
+    request.max_content_length = file_store.MAX_FILE_SIZE + 1024 * 1024
+    if request.mimetype != "multipart/form-data":
+        raise invalid(file="multipart 파일 한 개가 필요합니다.")
+    uploads = request.files.getlist("file")
+    if set(request.files) != {"file"} or len(uploads) != 1:
+        raise invalid(file="파일 한 개를 첨부해 주세요.")
+    versions = request.form.getlist("goal_version")
+    if len(versions) != 1 or set(request.form) != {"goal_version"}:
+        raise invalid(goal_version="목표 버전 한 개가 필요합니다.")
+    version = versions[0]
+    try:
+        if not version.isascii() or not version.isdecimal():
+            raise ValueError
+        version = positive_version(int(version))
+    except ValueError:
+        raise invalid(goal_version="양의 정수 버전이 필요합니다.") from None
+    upload = uploads[0]
+    return file_store.store_upload(goal_id, upload.stream, upload.filename, goal_version=version), 201
+
+
+@app.get("/api/goals/<uuid:goal_id>/files/<uuid:file_id>")
+def file_detail(goal_id, file_id):
+    with transaction() as db:
+        return file_store.get_file(db, goal_id, file_id)
+
+
+@app.get("/api/goals/<uuid:goal_id>/files/<uuid:file_id>/content")
+def download_file(goal_id, file_id):
+    with transaction() as db:
+        file = schedule_store.require_found(db.execute("""
+            SELECT original_name, storage_key, media_type FROM files WHERE goal_id = %s AND id = %s
+        """, (goal_id, file_id)).fetchone())
+    original = file_store.open_original(file["storage_key"])
+    try:
+        response = send_file(original, mimetype=file["media_type"], as_attachment=True,
+                             download_name=file["original_name"], conditional=False)
+    except Exception:
+        original.close()
+        raise
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.delete("/api/goals/<uuid:goal_id>/files/<uuid:file_id>")
+def delete_file(goal_id, file_id):
+    values = parse_json_body({"goal_version": positive_version}, "goal_version")
+    with transaction(write=True) as db:
+        goal = schedule_store.get_goal(db, goal_id)
+        file_store.get_file(db, goal_id, file_id)
+        require_version(goal, values["goal_version"])
+        file_store.enqueue_deletions(db, goal_id, file_id)
+        db.execute("DELETE FROM files WHERE id = %s", (file_id,))
+        schedule_store.update(db, "goals", goal_id, versioned=True)
+    return "", 204
+
+
+@app.post("/api/goals/<uuid:goal_id>/sources/<uuid:source_id>/retry")
+def retry_source(goal_id, source_id):
+    parse_json_body({})
+    with transaction(write=True) as db:
+        row = schedule_store.require_found(db.execute("""
+            SELECT status FROM knowledge_sources WHERE goal_id = %s AND id = %s
+        """, (goal_id, source_id)).fetchone())
+        if row["status"] != "failed":
+            raise ApiError(409, "INVALID_STATE", "실패한 자료만 다시 처리할 수 있습니다.",
+                           source_id=source_id, status=row["status"])
+        source, = knowledge_store.mark_processing(db, [source_id])
+    return {"source_id": source["id"], "status": source["status"], "revision": source["revision"]}, 202
 
 
 @app.get("/api/events")

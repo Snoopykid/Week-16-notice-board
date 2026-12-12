@@ -4,9 +4,9 @@ from uuid import UUID
 
 
 class ApiError(Exception):
-    def __init__(self, status, code, message, **details):
+    def __init__(self, http_status, code, message, **details):
         super().__init__(message)
-        self.status = status
+        self.status = http_status
         self.code = code
         self.details = details
 

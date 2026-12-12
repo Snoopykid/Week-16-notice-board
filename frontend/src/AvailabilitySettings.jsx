@@ -119,7 +119,7 @@ export default function AvailabilitySettings() {
           </div>
         </form>
       )}
-      {windows === null && <ErrorMessage error={error} onReload={load} />}
+      {windows === null && <ErrorMessage error={error} />}
     </section>
   );
 }

@@ -3,6 +3,7 @@ forum_output/
 __pycache__/
 .venv/
 .env
+/uploads/
 
 .codex/
 .forum-chrome-profile/

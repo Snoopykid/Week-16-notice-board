@@ -27,7 +27,8 @@ class PhaseOneTests(unittest.TestCase):
         with psycopg.connect(self.url) as db:
             db.execute(sql.SQL("CREATE SCHEMA {}").format(self.schema))
         self.addCleanup(self.drop_schema)
-        test_url = make_conninfo(self.url, options=f"-c search_path={schema_name}")
+        # The isolated schema owns all app tables; pgvector is installed in public.
+        test_url = make_conninfo(self.url, options=f"-c search_path={schema_name},public")
         self.enterContext(patch.dict(os.environ, {"DATABASE_URL": test_url}))
         migrate()
         self.client = app.test_client()
