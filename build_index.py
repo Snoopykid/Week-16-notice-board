@@ -79,6 +79,27 @@ def create_collection(client):
         COLLECTION, configuration={"hnsw": {"space": "cosine"}}, embedding_function=None)
 
 
+def index_post(post):
+    """글 하나의 chunk를 다시 만든다. 글을 쓰거나 댓글이 달리면 부른다.
+
+    새 chunk를 먼저 덮어쓰고 남은 것을 지워, 중간에 실패해도 글이 검색에서 사라지지 않게 한다.
+    """
+    chunks = make_chunks(post)
+    vectors = embed([c["embed_text"] for c in chunks])
+    collection = create_collection(get_client())
+    old_ids = collection.get(where={"post_id": post["_id"]}, include=[])["ids"]
+    collection.upsert(
+        ids=[c["id"] for c in chunks],
+        embeddings=vectors,
+        documents=[c["text"] for c in chunks],
+        metadatas=[c["metadata"] for c in chunks],
+    )
+    stale = list(set(old_ids) - {c["id"] for c in chunks})
+    if stale:
+        collection.delete(ids=stale)
+    return len(chunks)
+
+
 def load_posts():
     uri = os.getenv("MONGO_URI", "mongodb://localhost:27017/jungle_board")
     db = MongoClient(uri, serverSelectionTimeoutMS=3000).get_default_database("jungle_board")

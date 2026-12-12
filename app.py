@@ -1,11 +1,16 @@
 """게시판 웹 서버. 화면 3개(목록, 상세, 글쓰기)와 게시글·댓글 API를 제공한다."""
 import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError
+
+from build_index import index_post
+from rag import answer_question, embed
 
 load_dotenv()
 app = Flask(__name__)
@@ -15,7 +20,12 @@ app.config["TEMPLATES_AUTO_RELOAD"] = True
 
 client = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017/jungle_board"),
                      serverSelectionTimeoutMS=3000)
-posts = client.get_default_database("jungle_board").posts
+db = client.get_default_database("jungle_board")
+posts = db.posts
+rag_logs = db.rag_logs
+MAX_QUESTION = 1000
+# 임베딩은 CPU에서 수십 초까지 걸려 응답 뒤에 처리한다. 작업자가 하나라 갱신 순서가 섞이지 않는다.
+indexer = ThreadPoolExecutor(max_workers=1)
 
 
 def now():
@@ -64,6 +74,16 @@ def next_id():
     return f"p{max(numbers, default=0) + 1:02}"
 
 
+def reindex(post_id):
+    """저장된 글을 다시 읽어 인덱스를 갱신한다. 실패해도 저장은 유지한다."""
+    try:
+        doc = posts.find_one({"_id": post_id})
+        if doc is not None:
+            index_post(doc)
+    except Exception:
+        app.logger.exception("%s 인덱스 갱신 실패. python build_index.py로 복구하세요.", post_id)
+
+
 # 화면
 @app.get("/")
 def list_page():
@@ -109,6 +129,7 @@ def create_post():
         doc["_id"] = next_id()
         try:
             posts.insert_one(doc)
+            indexer.submit(reindex, doc["_id"])
             return jsonify(to_json(doc)), 201
         except DuplicateKeyError:
             continue
@@ -123,8 +144,40 @@ def create_comment(post_id):
     comment = {**values, "created_at": now()}
     if posts.update_one({"_id": post_id}, {"$push": {"comments": comment}}).matched_count == 0:
         return not_found()
+    indexer.submit(reindex, post_id)
     return jsonify(comment), 201
 
 
+@app.post("/api/rag/ask")
+def ask():
+    values, message = read_fields(("question", "질문"))
+    if message:
+        return error(message)
+    question = values["question"]
+    if len(question) > MAX_QUESTION:
+        return error(f"질문은 {MAX_QUESTION}자까지 입력할 수 있습니다.")
+
+    started = time.time()
+    log = {"question": question, "model": os.getenv("CHAT_MODEL"), "created_at": now()}
+    try:
+        result = answer_question(question)
+    except Exception as e:  # 검색이나 모델 호출 실패도 로그에 남긴다.
+        app.logger.exception("RAG 질의 실패")
+        save_rag_log({**log, "error": f"{type(e).__name__}: {e}"}, started)
+        return error("답변을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 502)
+
+    save_rag_log({**log, **result}, started)
+    return jsonify({k: result[k] for k in ("answer", "sources", "grounded")})
+
+
+def save_rag_log(log, started):
+    log["elapsed_ms"] = round((time.time() - started) * 1000)
+    try:
+        rag_logs.insert_one(log)
+    except Exception:  # 로그 저장 실패로 답변을 버리지 않는다.
+        app.logger.exception("rag_logs 저장 실패")
+
+
 if __name__ == "__main__":
+    embed(["준비"])  # 임베딩 모델은 서버를 켤 때 한 번만 로딩한다.
     app.run(host="127.0.0.1", port=int(os.getenv("PORT", "5001")), debug=False)
