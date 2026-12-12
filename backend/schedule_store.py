@@ -11,7 +11,7 @@ SEOUL = ZoneInfo("Asia/Seoul")
 EVENTS = "SELECT e.*, g.title AS goal_title FROM events e LEFT JOIN goals g ON g.id = e.goal_id"
 
 
-def found(row):
+def require_found(row):
     if row is None:
         raise ApiError(404, "NOT_FOUND", "요청한 항목을 찾을 수 없습니다.")
     return row
@@ -41,11 +41,11 @@ def update(db, table, row_id, *, versioned=False, **values):
 
 
 def get_goal(db, goal_id):
-    return found(db.execute("SELECT * FROM goals WHERE id = %s", (goal_id,)).fetchone())
+    return require_found(db.execute("SELECT * FROM goals WHERE id = %s", (goal_id,)).fetchone())
 
 
 def get_event(db, event_id):
-    return found(db.execute(EVENTS + " WHERE e.id = %s", (event_id,)).fetchone())
+    return require_found(db.execute(EVENTS + " WHERE e.id = %s", (event_id,)).fetchone())
 
 
 def list_tasks(db, goal_ids):

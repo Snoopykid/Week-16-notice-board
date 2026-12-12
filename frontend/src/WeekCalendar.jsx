@@ -53,7 +53,8 @@ export default function WeekCalendar() {
   function handleColumnClick(clickEvent, dayStart) {
     if (clickEvent.target !== clickEvent.currentTarget) return;
     const offsetY = clickEvent.clientY - clickEvent.currentTarget.getBoundingClientRect().top;
-    const minute = Math.floor((offsetY / HOUR_HEIGHT) * 60 / SLOT_MINUTES) * SLOT_MINUTES;
+    // 위쪽 테두리의 서브픽셀 클릭은 offsetY가 음수가 될 수 있어 0으로 묶는다.
+    const minute = Math.max(0, Math.floor((offsetY / HOUR_HEIGHT) * 60 / SLOT_MINUTES) * SLOT_MINUTES);
     openNewEvent(dayStart, Math.min(minute, 24 * 60 - NEW_EVENT_MINUTES));
   }
 
@@ -92,7 +93,7 @@ export default function WeekCalendar() {
         <span className="muted" aria-live="polite">{loading ? '불러오는 중…' : `이번 주 일정 ${events.length}개`}</span>
       </div>
 
-      <ErrorMessage error={error} onReload={loadEvents} />
+      <ErrorMessage error={error} />
       {overlapWarning && <OverlapNotice warning={overlapWarning} onClose={() => setOverlapWarning(null)} />}
 
       <div className="calendar-head" aria-hidden="true">

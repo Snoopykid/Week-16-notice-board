@@ -199,7 +199,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   display: flex; flex-direction: column; gap: 12px;
 }
 .prose { white-space: pre-wrap; line-height: 1.7; }
-.task-list, .note-list, .window-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.task-list, .note-list, .slot-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .task-item, .note-item { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
 .note-item { border-left-color: var(--line-strong); }
 .task-item.is-done { border-left-style: dashed; color: var(--muted); }
@@ -212,4 +212,4 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .note-footer .muted { flex: 1; }
 
 /* 활동 시간 */
-.window-row { display: flex; align-items: flex-end; gap: 12px; }
+.slot-row { display: flex; align-items: flex-end; gap: 12px; }

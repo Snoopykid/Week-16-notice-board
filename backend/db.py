@@ -7,11 +7,11 @@ from dotenv import load_dotenv
 from psycopg.rows import dict_row
 
 ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
 
 
 @contextmanager
 def transaction(*, write=False):
-    load_dotenv(ROOT / ".env")
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise psycopg.OperationalError("DATABASE_URL is required")

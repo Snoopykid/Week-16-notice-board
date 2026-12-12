@@ -4,7 +4,7 @@ from pathlib import Path
 
 import psycopg
 
-from backend import calendar
+from backend import schedule_store
 from backend.db import ROOT, transaction
 from backend.validation import (
     AVAILABILITY_FIELDS, EVENT_FIELDS, GOAL_FIELDS, NOTE_BODY, ApiError,
@@ -55,14 +55,14 @@ def read_seed(path):
         for record in records["appointments"]
     ]
     for event in appointments:
-        calendar.check_event_range(event)
+        schedule_store.check_event_range(event)
     return settings["windows"], goals, appointments
 
 
 def load_seed(path):
     windows, goals, appointments = read_seed(path)
     with transaction(write=True) as db:
-        setting = calendar.get_setting(db)
+        setting = schedule_store.get_setting(db)
         has_records = db.execute("""
             SELECT EXISTS (SELECT 1 FROM goals) OR EXISTS (SELECT 1 FROM events)
                 OR EXISTS (SELECT 1 FROM availability_windows) AS has_records
@@ -70,14 +70,14 @@ def load_seed(path):
         if has_records or setting["version"] != 1:
             raise DatabaseNotEmpty("기존 데이터 또는 활동 시간 설정이 있어 적재를 중단했습니다.")
 
-        calendar.save_windows(db, setting, windows)
-        calendar.update(db, "availability_settings", setting["id"], versioned=True)
+        schedule_store.save_windows(db, setting, windows)
+        schedule_store.update(db, "availability_settings", setting["id"], versioned=True)
         for values, notes in goals:
-            goal = calendar.insert(db, "goals", updated_at=values["created_at"], **values)
+            goal = schedule_store.insert(db, "goals", updated_at=values["created_at"], **values)
             for note in notes:
-                calendar.insert(db, "notes", goal_id=goal["id"], updated_at=note["created_at"], **note)
+                schedule_store.insert(db, "notes", goal_id=goal["id"], updated_at=note["created_at"], **note)
         for event in appointments:
-            calendar.insert(db, "events", kind="appointment", **event)
+            schedule_store.insert(db, "events", kind="appointment", **event)
     return len(goals), sum(len(notes) for _, notes in goals), len(appointments)
 
 

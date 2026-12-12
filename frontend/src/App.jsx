@@ -7,7 +7,8 @@ import GoalForm from './GoalForm.jsx';
 import AvailabilitySettings from './AvailabilitySettings.jsx';
 
 // 화면 전환 상태는 App이 소유한다. 화면이 다섯 개뿐이라 라우터를 추가하지 않았다.
-// view: {name:'calendar'} | {name:'goals', offset} | {name:'goal', id} | {name:'goal-new'} | {name:'goal-edit', id} | {name:'settings'}
+// view: {name:'calendar'} | {name:'goals', offset} | {name:'goal', id, offset} | {name:'goal-new'} | {name:'goal-edit', id, offset} | {name:'settings'}
+// 상세·수정 화면도 목록 offset을 들고 다녀, 목록으로 돌아갈 때 원래 페이지로 복귀한다.
 const NAV_ITEMS = [
   { name: 'calendar', label: '캘린더' },
   { name: 'goals', label: '목표' },
@@ -57,7 +58,7 @@ export default function App() {
           <GoalList
             offset={view.offset ?? 0}
             onChangeOffset={(offset) => setView({ name: 'goals', offset })}
-            onOpen={(id) => setView({ name: 'goal', id })}
+            onOpen={(id) => setView({ name: 'goal', id, offset: view.offset ?? 0 })}
             onCreate={() => setView({ name: 'goal-new' })}
           />
         )}
@@ -65,9 +66,9 @@ export default function App() {
           <GoalDetail
             key={view.id}
             goalId={view.id}
-            onEdit={() => setView({ name: 'goal-edit', id: view.id })}
+            onEdit={() => setView({ name: 'goal-edit', id: view.id, offset: view.offset })}
             onDeleted={() => setView({ name: 'goals', offset: 0 })}
-            onBack={() => setView({ name: 'goals', offset: 0 })}
+            onBack={() => setView({ name: 'goals', offset: view.offset ?? 0 })}
           />
         )}
         {view.name === 'goal-new' && (
@@ -80,8 +81,8 @@ export default function App() {
           <GoalForm
             key={view.id}
             goalId={view.id}
-            onSaved={(goal) => setView({ name: 'goal', id: goal.id })}
-            onCancel={() => setView({ name: 'goal', id: view.id })}
+            onSaved={(goal) => setView({ name: 'goal', id: goal.id, offset: view.offset })}
+            onCancel={() => setView({ name: 'goal', id: view.id, offset: view.offset })}
           />
         )}
         {view.name === 'settings' && <AvailabilitySettings />}

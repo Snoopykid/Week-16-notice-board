@@ -8,20 +8,19 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import psycopg
-from dotenv import load_dotenv
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
+from werkzeug.exceptions import MethodNotAllowed, default_exceptions
 
-from backend import calendar
-from backend.app import app
-from backend.db import ROOT, transaction
+from backend import schedule_store
+from backend.app import app, http_error
+from backend.db import transaction
 from backend.migrate import migrate
 from backend.seed import DatabaseNotEmpty, load_seed
 
 
 class PhaseOneTests(unittest.TestCase):
     def setUp(self):
-        load_dotenv(ROOT / ".env")
         self.url = os.environ["DATABASE_URL"]
         schema_name = f"phase1_test_{uuid4().hex}"
         self.schema = sql.Identifier(schema_name)
@@ -109,10 +108,13 @@ class PhaseOneTests(unittest.TestCase):
         self.assertEqual((detail["title"], detail["version"], detail["notes"]), ("  목표  ", 4, []))
 
     def add_task_event(self, db, goal_id, *, start, end, completed=False):
-        task = calendar.insert(db, "tasks", goal_id=goal_id, title="준비", position=0,
-                               estimated_minutes=60, basis="user")
-        return calendar.insert(db, "events", goal_id=goal_id, task_id=task["id"], title="준비 구간",
-                               kind="task", starts_at=start, ends_at=end, completed=completed)
+        task = schedule_store.insert(
+            db, "tasks", goal_id=goal_id, title="준비", position=0, estimated_minutes=60, basis="user",
+        )
+        return schedule_store.insert(
+            db, "events", goal_id=goal_id, task_id=task["id"], title="준비 구간",
+            kind="task", starts_at=start, ends_at=end, completed=completed,
+        )
 
     def test_goal_deletion_cascades_and_preserves_global_appointment(self):
         goal_id = UUID(self.create_goal()["id"])
@@ -135,7 +137,7 @@ class PhaseOneTests(unittest.TestCase):
             for table in ("tasks", "notes", "availability_windows"):
                 row = db.execute(sql.SQL("SELECT count(*) AS n FROM {}").format(sql.Identifier(table))).fetchone()
                 self.assertEqual(row["n"], 0)
-            self.assertIsNone(calendar.get_setting(db, goal_id))
+            self.assertIsNone(schedule_store.get_setting(db, goal_id))
             self.assertEqual(db.execute("SELECT count(*) AS n FROM events").fetchone()["n"], 1)
 
     def test_goal_availability_inherits_and_explicit_empty_overrides(self):
@@ -197,3 +199,31 @@ class PhaseOneTests(unittest.TestCase):
         self.assertEqual(goal["created_at"], "2026-12-08T01:00:00Z")
         self.assertEqual(goal["notes"][0]["body"], "준비 메모")
         self.assertEqual(goal["files"], [])
+
+
+class HttpErrorTests(unittest.TestCase):
+    def test_http_error_codes_and_optional_allow_header(self):
+        with app.app_context():
+            cases = {
+                400: "INVALID_QUERY",
+                404: "NOT_FOUND",
+                409: "INVALID_STATE",
+                413: "REQUEST_TOO_LARGE",
+                415: "UNSUPPORTED_FILE_TYPE",
+                422: "VALIDATION_ERROR",
+                500: "INTERNAL_ERROR",
+                503: "INTERNAL_ERROR",
+            }
+            for status, code in cases.items():
+                with self.subTest(status=status):
+                    error = default_exceptions[status](description="internal exception detail")
+                    response = app.make_response(http_error(error))
+                    self.assertEqual(response.status_code, status)
+                    self.assertEqual(response.json["error"]["code"], code)
+                    self.assertNotIn("internal exception detail", response.get_data(as_text=True))
+
+            for methods, allow in ((None, None), (["GET", "HEAD"], "GET, HEAD")):
+                response = app.make_response(http_error(MethodNotAllowed(valid_methods=methods)))
+                self.assertEqual(response.status_code, 405)
+                self.assertEqual(response.json["error"]["code"], "METHOD_NOT_ALLOWED")
+                self.assertEqual(response.headers.get("Allow"), allow)
