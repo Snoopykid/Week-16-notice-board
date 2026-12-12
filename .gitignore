@@ -11,6 +11,7 @@ AGENTS.md
 forum_scraper.py
 
 # 게시판 프로젝트
+chroma_db/
 .env
 .DS_Store
 .claude/

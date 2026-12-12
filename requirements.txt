@@ -1,3 +1,12 @@
 pymongo
 python-dotenv
 flask
+langchain-google-genai
+langchain-text-splitters
+# Intel Mac용 고정 버전 (torch는 2.2.2가 마지막). transformers를 올리면 BGE-M3 로딩이 막힐 수 있다.
+torch==2.2.2
+numpy<2
+transformers==4.49.0
+sentence-transformers==3.4.1
+chromadb==1.5.9
+# chromadb 의존성 bcrypt는 소스 빌드가 안 되면: pip install --only-binary=bcrypt -r requirements.txt
