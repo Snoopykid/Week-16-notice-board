@@ -1,6 +1,8 @@
 """Idempotent collection validation, indexes and counter initialization."""
 from pymongo.errors import CollectionInvalid, DuplicateKeyError
 
+from rag import EMBEDDING_DIMENSIONS, MAX_CHUNK_LENGTH, MAX_CHUNKS
+
 
 def initialize_database(db):
     comment = {'bsonType': 'object', 'required': ['id', 'author', 'body', 'created_at'],
@@ -8,6 +10,22 @@ def initialize_database(db):
                               'author': {'bsonType': 'string', 'maxLength': 40},
                               'body': {'bsonType': 'string', 'minLength': 1, 'maxLength': 500},
                               'created_at': {'bsonType': 'date'}}}
+    positive_integer = {'bsonType': ['int', 'long'], 'minimum': 1}
+    chunk = {'bsonType': 'object', 'required': ['chunk_no', 'text', 'vector'],
+             'properties': {'chunk_no': {'bsonType': ['int', 'long'], 'minimum': 0,
+                                         'maximum': MAX_CHUNKS - 1},
+                            'text': {'bsonType': 'string', 'minLength': 1, 'maxLength': MAX_CHUNK_LENGTH},
+                            'vector': {'bsonType': 'array', 'minItems': EMBEDDING_DIMENSIONS,
+                                       'maxItems': EMBEDDING_DIMENSIONS,
+                                       'items': {'bsonType': ['double', 'int', 'long']}}}}
+    embedding = {'bsonType': 'object',
+                 'required': ['revision', 'model', 'dimensions', 'chunk_version', 'chunks'],
+                 'properties': {'revision': positive_integer,
+                                'model': {'bsonType': 'string', 'minLength': 1},
+                                'dimensions': positive_integer,
+                                'chunk_version': positive_integer,
+                                'chunks': {'bsonType': 'array', 'minItems': 1,
+                                           'maxItems': MAX_CHUNKS, 'items': chunk}}}
     post = {'bsonType': 'object',
             'required': ['_id', 'title', 'body', 'author', 'tags', 'created_at', 'revision', 'comments'],
             'properties': {'_id': {'bsonType': 'string', 'pattern': '^[1-9][0-9]{0,18}$'},
@@ -17,8 +35,9 @@ def initialize_database(db):
                            'tags': {'bsonType': 'array', 'maxItems': 8,
                                     'items': {'bsonType': 'string', 'minLength': 1, 'maxLength': 24}},
                            'created_at': {'bsonType': 'date'},
-                           'revision': {'bsonType': ['int', 'long'], 'minimum': 1},
-                           'comments': {'bsonType': 'array', 'maxItems': 100, 'items': comment}}}
+                           'revision': positive_integer,
+                           'comments': {'bsonType': 'array', 'maxItems': 100, 'items': comment},
+                           'embedding': embedding}}
     counter = {'bsonType': 'object', 'required': ['_id', 'seq'],
                'properties': {'_id': {'bsonType': 'string'},
                               'seq': {'bsonType': ['int', 'long'], 'minimum': 32}}}

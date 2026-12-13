@@ -3,10 +3,12 @@
 import json
 import math
 import os
+from contextvars import ContextVar
 from pathlib import Path
+from time import monotonic
 
 from dotenv import dotenv_values
-from openai import APITimeoutError, OpenAI, OpenAIError
+from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI, OpenAIError
 from pydantic import BaseModel, ValidationError
 
 
@@ -15,6 +17,7 @@ EMBEDDING_DIMENSIONS = 1536
 TIMEOUT = 20.0
 MAX_RETRIES = 1
 ENV_FILE = Path(__file__).with_name('.env')
+request_deadline = ContextVar('request_deadline', default=None)
 
 
 class ModelError(Exception):
@@ -41,26 +44,48 @@ def _required(settings: dict[str, str], name: str) -> str:
 
 def _request(settings: dict[str, str], call):
     key = _required(settings, 'OPENAI_API_KEY')
+    deadline = request_deadline.get()
+    timeout = TIMEOUT if deadline is None else min(TIMEOUT, deadline - monotonic())
+    if timeout <= 0:
+        raise ModelError('model_timeout', '모델 응답 시간이 초과되었습니다.')
     try:
-        with OpenAI(api_key=key, timeout=TIMEOUT, max_retries=MAX_RETRIES,
+        with OpenAI(api_key=key, timeout=timeout, max_retries=MAX_RETRIES if deadline is None else 0,
                     base_url='https://api.openai.com/v1') as client:
             return call(client)
     except APITimeoutError:
         error = ModelError('model_timeout', '모델 응답 시간이 초과되었습니다.')
+    except (APIConnectionError, APIStatusError) as failure:
+        transient = deadline is not None and (isinstance(failure, APIConnectionError)
+                                             or failure.status_code in (408, 429)
+                                             or failure.status_code >= 500)
+        error = ModelError('model_transient' if transient else 'model_unavailable', '모델 호출에 실패했습니다.')
     except (OpenAIError, ValidationError, ValueError, TypeError):
         error = ModelError('model_unavailable', '모델 호출에 실패했습니다.')
     # 공급자 예외에는 요청과 응답 원문이 연결되어 있을 수 있다.
     raise error
 
 
-def embed(texts: list[str]) -> list[list[float]]:
+def embedding_model() -> str:
+    return _settings().get('OPENAI_EMBEDDING_MODEL', EMBEDDING_MODEL)
+
+
+def valid_vector(vector) -> bool:
+    try:
+        return (isinstance(vector, list) and len(vector) == EMBEDDING_DIMENSIONS
+                and all(type(value) in (int, float) and math.isfinite(value) for value in vector)
+                and any(vector))
+    except OverflowError:
+        return False
+
+
+def embed(texts: list[str], *, model: str | None = None) -> list[list[float]]:
     if not texts:
         return []
     if any(not isinstance(text, str) or not text.strip() for text in texts):
         raise ModelError('invalid_input', '임베딩 입력은 비어 있지 않은 문자열이어야 합니다.', 400)
     settings = _settings()
     result = _request(settings, lambda client: client.embeddings.create(
-        model=settings.get('OPENAI_EMBEDDING_MODEL', EMBEDDING_MODEL), input=texts,
+        model=model or settings.get('OPENAI_EMBEDDING_MODEL', EMBEDDING_MODEL), input=texts,
         dimensions=EMBEDDING_DIMENSIONS, encoding_format='float'))
 
     try:
@@ -68,9 +93,7 @@ def embed(texts: list[str]) -> list[list[float]]:
         for item in result.data:
             index, vector = item.index, item.embedding
             if (type(index) is not int or not 0 <= index < len(texts) or index in vectors
-                    or not isinstance(vector, list) or len(vector) != EMBEDDING_DIMENSIONS
-                    or not all(type(value) in (int, float) and math.isfinite(value) for value in vector)
-                    or not any(vector)):
+                    or not valid_vector(vector)):
                 break
             vectors[index] = vector
         else:

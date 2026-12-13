@@ -9,6 +9,8 @@ from pydantic import BaseModel
 import pytest
 
 import llm
+from seed import seed_database
+from test_board import app
 
 
 class Answer(BaseModel):
@@ -189,3 +191,23 @@ def test_provider_generation(provider):
     result = llm.generate_json('입력의 answer와 count를 그대로 가진 JSON 객체를 반환하세요.',
                                {'answer': '확인', 'count': 1}, response_model=Answer)
     assert result == {'answer': '확인', 'count': 1}
+
+
+def test_live_rag_seed_questions(provider, app):
+    if 'OPENAI_CHAT_MODEL' not in provider:
+        pytest.skip('OPENAI_CHAT_MODEL 미설정')
+    db = app.extensions['board_db']
+    seed_database(db)
+    client = app.test_client()
+
+    q1 = client.post('/api/rag/ask', json={'question': 'BFS에서 방문 체크를 큐에 넣을 때 하는 이유는?'})
+    assert q1.status_code == 200, q1.json
+    assert q1.json['insufficient_evidence'] is False
+    assert any(phrase in q1.json['answer'] for phrase in ('중복', '여러 번', '두 번'))
+    assert '7' in {source['post_id'] for source in q1.json['sources']}
+
+    q2 = client.post('/api/rag/ask', json={'question': '우리 실습에서 스레드 문맥 교환 평균이 몇 μs였어?'})
+    assert q2.status_code == 200, q2.json
+    assert q2.json['insufficient_evidence'] is True
+    assert not any(character.isdecimal() for character in q2.json['answer'])
+    assert db.posts.count_documents({'embedding': {'$exists': True}}) == 32

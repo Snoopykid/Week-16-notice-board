@@ -4,6 +4,11 @@ let routeVersion = 0;
 let editingPost = null;
 const pendingForms = new WeakSet();
 let writeReady = true;
+let draftVersion = 0;
+const postForm = $('#post-form');
+const draftCheck = $('#check-draft');
+const draftStatus = $('#draft-status');
+const draftResult = $('#draft-result');
 
 function node(tag, value, className) {
   const element = document.createElement(tag);
@@ -39,6 +44,10 @@ async function route() {
   $('#status').textContent = view === 'write' ? '' : '기록을 불러오는 중…';
   currentPost = null;
   editingPost = null;
+  draftResult.hidden = true;
+  draftResult.replaceChildren();
+  draftStatus.textContent = '';
+  draftCheck.disabled = edit;
   try {
     if (view === 'write') {
       writeReady = !edit;
@@ -55,9 +64,10 @@ async function route() {
         }
         editingPost = post.id;
         writeReady = true;
+        draftCheck.disabled = false;
         $('#post-form button[type="submit"]').disabled = pendingForms.has($('#post-form'));
       }
-      $('#write-title').focus();
+      if (!$('#ask-form').contains(document.activeElement)) $('#write-title').focus();
     } else if (view === 'list') {
       const {posts} = await api('/api/posts');
       if (version !== routeVersion) return;
@@ -121,7 +131,7 @@ async function route() {
           `/api/posts/${post.id}/comments/${comment.id}`, '댓글을 삭제할까요?', false));
         $('#comments').append(item);
       }
-      $('#detail-title').focus();
+      if (!$('#ask-form').contains(document.activeElement)) $('#detail-title').focus();
     }
     if (version === routeVersion) $('#status').textContent = '';
   } catch (failure) {
@@ -147,7 +157,7 @@ async function submit(event, save) {
     button.disabled = event.target.id === 'post-form' && !writeReady;
   }
 }
-$('#post-form').addEventListener('submit', (event) => submit(event, async (form) => {
+postForm.addEventListener('submit', (event) => submit(event, async (form) => {
   const payload = Object.fromEntries(form);
   payload.tags = payload.tags.split(',').map(tag => tag.trim()).filter(Boolean);
   const version = routeVersion;
@@ -158,6 +168,109 @@ $('#post-form').addEventListener('submit', (event) => submit(event, async (form)
     location.hash = `post/${post.id}`;
   }
 }));
+
+function invalidateDraftCheck() {
+  draftVersion += 1;
+  const apply = $('#apply-draft');
+  if (apply) {
+    apply.disabled = true;
+    draftStatus.textContent = '초안이 바뀌었습니다. 다시 점검해 주세요.';
+  }
+}
+postForm.addEventListener('input', invalidateDraftCheck);
+
+function draftPostLink({post_id, title}) {
+  const link = node('a', title);
+  link.href = `#post/${encodeURIComponent(post_id)}`;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  return link;
+}
+
+draftCheck.addEventListener('click', async () => {
+  if (!writeReady || draftCheck.disabled || !postForm.reportValidity()) return;
+  const draft = Object.fromEntries(new FormData(postForm));
+  const version = routeVersion;
+  const revision = draftVersion;
+  const hash = location.hash;
+  const sameView = () => version === routeVersion && hash === location.hash;
+  const fresh = () => sameView() && revision === draftVersion &&
+    Object.entries(draft).every(([field, value]) => postForm.elements[field].value === value);
+  draftCheck.disabled = true;
+  draftResult.hidden = true;
+  draftResult.replaceChildren();
+  draftStatus.textContent = '초안을 점검하는 중…';
+  try {
+    const result = await api('/api/agent/run', {
+      mode: 'draft', title: draft.title, body: draft.body, post_id: editingPost
+    });
+    if (!sameView()) return;
+    const heading = node('h3', '초안 점검 결과');
+    heading.id = 'draft-result-heading';
+    const duplicate = {high: '높음', low: '낮음', hold: '판단 보류'}[result.duplicate];
+    const recommendation = node('p', '근거가 부족해 작성 방향을 추천하기 어렵습니다.');
+    if (result.recommendation === 'new_post') recommendation.textContent = '새 글 작성을 추천합니다.';
+    if (result.recommendation === 'comment') {
+      recommendation.replaceChildren('댓글 작성을 추천합니다 · ', draftPostLink(result.target_post));
+    }
+    draftResult.append(heading, node('strong', `중복 가능성 · ${duplicate}`),
+      node('p', result.reason), recommendation);
+    if (result.related_posts.length) {
+      const related = node('ul');
+      for (const post of result.related_posts) {
+        const item = node('li');
+        item.append(draftPostLink(post));
+        related.append(item);
+      }
+      draftResult.append(node('h4', '관련 글'), related);
+    }
+    draftResult.append(node('p', `추천 제목 · ${result.suggested_title || '없음'}`),
+      node('p', `추천 태그 · ${result.suggested_tags?.join(', ') || '없음'}`));
+    const apply = node('button', '제목·태그 적용');
+    apply.id = 'apply-draft';
+    apply.type = 'button';
+    apply.disabled = !fresh() || !(result.suggested_title || result.suggested_tags?.length);
+    apply.addEventListener('click', () => {
+      if (!fresh()) return;
+      if (result.suggested_title) postForm.elements.title.value = result.suggested_title;
+      if (result.suggested_tags?.length) postForm.elements.tags.value = result.suggested_tags.join(', ');
+      invalidateDraftCheck();
+      draftStatus.textContent = '제안을 입력란에 반영했습니다. 저장하려면 저장 버튼을 누르세요.';
+    });
+    draftResult.append(apply);
+    const steps = node('ul');
+    for (const tool of result.tools) {
+      steps.append(node('li', `${tool.tool}${tool.post_id ? ` · 글 ${tool.post_id}` : ''}` +
+        `${tool.retry ? ' · 재시도' : ''} · ${tool.status === 'ok' ? '성공' : '실패'}`));
+    }
+    draftResult.append(node('h4', '사용 도구'), steps);
+    if (result.failures.length) {
+      const errors = node('ul');
+      const messages = {
+        deadline_exceeded: '시간 제한 초과',
+        tool_budget_exhausted: '도구 시도 횟수 제한 도달',
+        mcp_disconnected: '도구 서버 연결 끊김',
+        model_not_configured: '모델 설정 필요',
+        model_timeout: '모델 응답 시간 초과',
+        model_transient: '일시적인 모델 호출 오류',
+        database_timeout: '저장소 응답 시간 초과',
+        post_not_found: '글을 찾을 수 없음',
+        log_unavailable: '실행 기록 저장 실패'
+      };
+      for (const failure of result.failures) {
+        errors.append(node('li', `${failure.tool} · ${messages[failure.error] || failure.error}`));
+      }
+      draftResult.append(node('h4', '완료하지 못한 항목'), errors);
+    }
+    draftResult.hidden = false;
+    draftStatus.textContent = !fresh() ? '초안이 바뀌었습니다. 다시 점검해 주세요.' :
+      result.status === 'timed_out' ? '시간 제한까지 완료한 결과를 표시합니다.' : '초안 점검 결과가 준비되었습니다.';
+  } catch (failure) {
+    if (sameView()) draftStatus.textContent = failure.message;
+  } finally {
+    if (sameView()) draftCheck.disabled = false;
+  }
+});
 async function remove(button, path, message, post) {
   if (button.disabled || !confirm(message)) return;
   const version = routeVersion;
@@ -184,5 +297,58 @@ $('#comment-form').addEventListener('submit', (event) => submit(event, async (fo
     await route();
   }
 }));
+$('#ask-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  const input = form.elements.question;
+  const question = input.value;
+  const transcript = $('#ask-transcript');
+  const status = $('#ask-status');
+  const pending = '게시판에서 근거를 찾는 중…';
+  const questionBubble = node('div', undefined, 'chat-message chat-question');
+  questionBubble.append(node('strong', '나'), node('p', question, 'body'));
+  const reply = node('div', undefined, 'chat-message');
+  const answer = node('p', pending, 'body');
+  reply.append(node('strong', 'AI'), answer);
+  transcript.append(questionBubble, reply);
+  transcript.hidden = false;
+  transcript.scrollTop = transcript.scrollHeight;
+  status.textContent = pending;
+  input.focus({preventScroll: true});
+  input.readOnly = true;
+  button.disabled = true;
+  const followReply = () => transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight <= 2;
+  let stickToBottom;
+  try {
+    const result = await api('/api/rag/ask', {question});
+    stickToBottom = followReply();
+    answer.textContent = result.answer;
+    if (result.insufficient_evidence) answer.classList.add('chat-notice');
+    if (result.sources.length) {
+      const sources = node('ul', undefined, 'chat-sources');
+      for (const {post_id, title} of result.sources) {
+        const link = node('a', title);
+        link.href = `#post/${encodeURIComponent(post_id)}`;
+        const item = node('li');
+        item.append(link);
+        sources.append(item);
+      }
+      reply.append(node('strong', '출처'), sources);
+    }
+    input.value = '';
+    status.textContent = result.insufficient_evidence ? '질문에 답할 근거가 부족합니다.' : '답변이 준비되었습니다.';
+  } catch {
+    stickToBottom ??= followReply();
+    answer.textContent = '답변을 가져오지 못했습니다. 질문을 다시 보내 주세요.';
+    answer.classList.add('chat-notice');
+    status.textContent = answer.textContent;
+  } finally {
+    if (stickToBottom) transcript.scrollTop = transcript.scrollHeight;
+    button.disabled = false;
+    input.readOnly = false;
+  }
+});
 window.addEventListener('hashchange', route);
 route();

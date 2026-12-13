@@ -1,13 +1,22 @@
 import os
 import json
 from pathlib import Path
+from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
 from dotenv import load_dotenv
 
 from app import create_app
+from llm import ModelError
 from seed import seed_database
+
+
+def store_previous_embedding(db, post_id):
+    db.posts.update_one({'_id': post_id}, {'$set': {'embedding': {
+        'revision': 1, 'model': 'test', 'dimensions': 1536, 'chunk_version': 1,
+        'chunks': [{'chunk_no': 0, 'text': 'Previous snapshot', 'vector': [1.0] * 1536}],
+    }}})
 
 
 def test_seed_tags_are_readable():
@@ -29,8 +38,259 @@ def app():
     application = create_app({'TESTING': True, 'BOARD_MONGODB_URI': uri,
                               'BOARD_MONGODB_DB': name})
     yield application
+    application.extensions['board_mcp'].close()
     application.extensions['mongo_client'].drop_database(name)
     application.extensions['mongo_client'].close()
+
+
+def test_draft_review_through_real_stdio(app, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from math import sqrt
+
+    import draft_agent
+    import rag
+
+    mcp = app.extensions['board_mcp']
+    bootstrap = """
+import os
+import board_mcp
+from pymongo import MongoClient
+
+def generate(instructions, data, *, response_model):
+    assert data['body'] == 'private draft body'
+    return response_model(tags=['BFS']).model_dump()
+
+board_mcp.generate_json = generate
+class TestBoard(board_mcp.BoardDB):
+    def get_post(self, post_id):
+        if post_id == '77':
+            os._exit(2)
+        return super().get_post(post_id)
+
+with MongoClient(os.environ['BOARD_MONGODB_URI'], tz_aware=True) as client:
+    board_mcp.create_server(TestBoard(client[os.environ['BOARD_MONGODB_DB']])).run()
+"""
+    mcp.params.args = ['-c', bootstrap]
+    db = app.extensions['board_db']
+    seed_database(db)
+    db.posts.update_one({'_id': '7'}, {'$set': {'body': 'BFS traversal. ' * 130}})
+    scores = {db.posts.find_one({'_id': post_id})['title']: score for post_id, score in
+              [('7', 1), ('6', .99), ('8', .97), ('9', .9), ('10', .8)]}
+    scores['private draft title'] = 1
+
+    def embed(texts, *, model):
+        values = [scores.get(item.split('\n', 1)[0], .2) for item in texts]
+        return [[score, sqrt(1 - score ** 2)] + [0.0] * (rag.EMBEDDING_DIMENSIONS - 2)
+                for score in values]
+
+    monkeypatch.setattr(rag, 'embed', embed)
+
+    def judge(_instructions, data, *, response_model):
+        assert [item['post']['id'] for item in data['details']] == ['7', '8', '9']
+        assert data['details'][0]['comments'][0] == db.posts.find_one({'_id': '7'})['comments'][0]['body']
+        return response_model(duplicate='high', reason='같은 답변', title='새 제목', post_id='7').model_dump()
+
+    monkeypatch.setattr(draft_agent, 'generate_json', judge)
+    draft = {'mode': 'draft', 'post_id': '6', 'title': 'private draft title', 'body': 'private draft body'}
+
+    def review():
+        return app.test_client().post('/api/agent/run', json=draft)
+
+    assert mcp.thread is None
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: review(), range(2)))
+    thread = mcp.thread
+    for response in results:
+        assert response.status_code == 200
+        result = response.json
+        assert result['duplicate'] == 'high'
+        assert result['target_post']['post_id'] == '7'
+        assert result['recommendation'] == 'comment'
+        assert result['suggested_title'] == '새 제목'
+        assert result['suggested_tags'] == ['BFS']
+        assert not result['failures']
+        logs = list(db.agent_tool_calls.find({'run_id': result['run_id']}).sort('order'))
+        assert [entry['tool'] for entry in logs] == [
+            'semantic_search', 'get_post', 'get_post', 'get_post', 'suggest_tags']
+        assert db.agent_runs.find_one({'_id': result['run_id']})['tool_count'] == 5
+        assert 'private draft' not in repr(logs) + repr(db.agent_runs.find_one({'_id': result['run_id']}))
+    assert results[0].json['run_id'] != results[1].json['run_id']
+    assert db.posts.count_documents({}) == 32
+    crash = mcp.call('get_post', {'post_id': '77', 'run_id': results[0].json['run_id']}, monotonic() + 10)
+    assert crash == {'error': 'mcp_disconnected'}
+    assert review().json['duplicate'] == 'high'
+    assert mcp.thread is thread and thread.is_alive()
+    mcp.close()
+    assert not thread.is_alive()
+
+
+def test_draft_budget_and_deadline(app, monkeypatch):
+    import draft_agent
+    import rag
+
+    client = app.test_client()
+    draft = {'mode': 'draft', 'title': 'draft title', 'body': 'draft body'}
+    mcp = app.extensions['board_mcp']
+    assert client.post('/api/agent/run', json={**draft, 'mode': 'chat'}).status_code == 400
+    assert client.post('/api/agent/run', json={**draft, 'body': ' '}).status_code == 400
+    assert mcp.thread is None
+    searches = []
+
+    def retrieve(_rag, query, **_kwargs):
+        searches.append(query)
+        if len(searches) == 1:
+            raise ModelError('model_timeout', 'retry')
+        return [{'post_id': post_id} for post_id in ('7', '8', '9')]
+
+    calls = []
+
+    def call(tool, arguments, _deadline):
+        calls.append((tool, arguments))
+        if tool == 'suggest_tags':
+            return {'tags': ['BFS']}
+        if len(calls) == 1:
+            return {'error': 'database_timeout'}
+        return {'post': {'id': arguments['post_id'], 'title': 'related'}, 'comments': []}
+
+    monkeypatch.setattr(rag.RAG, 'retrieve', retrieve)
+    monkeypatch.setattr(mcp, 'call', call)
+    monkeypatch.setattr(draft_agent, 'generate_json', lambda *_args, **_kwargs: {
+        'duplicate': 'low', 'title': 'suggested', 'reason': 'checked', 'post_id': None})
+    result = client.post('/api/agent/run', json=draft).json
+    assert searches[0] == searches[1] and calls[0] == calls[1]
+    assert len(result['tools']) == 6 and result['suggested_tags'] == ['BFS']
+    assert result['duplicate'] == 'hold' and result['recommendation'] is None
+    assert result['failures'][-1]['error'] == 'tool_budget_exhausted'
+
+    def slow_judgment(*_args, **_kwargs):
+        sleep(2)
+
+    monkeypatch.setattr(draft_agent, 'DEADLINE_SECONDS', 1.25)
+    monkeypatch.setattr(draft_agent, 'generate_json', slow_judgment)
+    started = monotonic()
+    result = client.post('/api/agent/run', json=draft).json
+    assert monotonic() - started < 2
+    assert result['status'] == 'timed_out' and result['duplicate'] == 'hold'
+    assert '시간 제한' in result['reason']
+    assert len(result['related_posts']) == 3 and result['suggested_tags'] == ['BFS']
+
+
+@pytest.mark.parametrize(('lookup', 'judgment', 'expected', 'reason_fragment'), [
+    ('complete', 'hold', 'low', '확인한 관련 글'),
+    ('empty', 'hold', 'low', '검색에서 관련 글을 찾지 못했습니다'),
+    ('search_failed', 'low', 'hold', '검색을 완료하지 못했습니다'),
+    ('incomplete', 'low', 'hold', '상세 내용을 모두 확인하지 못했습니다'),
+    ('complete', 'model_failed', 'hold', '모델 응답을 받지 못했습니다'),
+    ('complete', 'invalid_high', 'hold', '실제로 확인한 글과 일치하지 않습니다'),
+    ('complete', 'high', 'high', '같은 질문에 답했습니다'),
+])
+def test_draft_comparison_outcome(app, monkeypatch, lookup, judgment, expected, reason_fragment):
+    import draft_agent
+    import rag
+
+    def retrieve(*_args, **_kwargs):
+        if lookup == 'search_failed':
+            raise ModelError('model_unavailable', 'search failed')
+        return [] if lookup == 'empty' else [{'post_id': '7'}]
+
+    def call(tool, arguments, _deadline):
+        if tool == 'suggest_tags':
+            return {'tags': ['BFS', 'DFS']}
+        if lookup == 'incomplete':
+            return {'error': 'post_not_found'}
+        return {'post': {'id': '7', 'title': 'BFS에서 방문 표시하는 시점'}, 'comments': []}
+
+    def judge(_instructions, data, *, response_model):
+        assert data['all_candidates_read'] is (lookup in ('complete', 'empty'))
+        if judgment == 'model_failed':
+            raise ModelError('model_unavailable', 'judgment failed')
+        duplicate = 'high' if judgment == 'invalid_high' else judgment
+        post_id = {'invalid_high': '99', 'high': '7'}.get(judgment)
+        reason = '같은 질문에 답했습니다' if judgment == 'high' else '중복 근거가 부족합니다'
+        return response_model(duplicate=duplicate, reason=reason, title='BFS와 DFS의 차이', post_id=post_id).model_dump()
+
+    monkeypatch.setattr(rag.RAG, 'retrieve', retrieve)
+    monkeypatch.setattr(app.extensions['board_mcp'], 'call', call)
+    monkeypatch.setattr(draft_agent, 'generate_json', judge)
+    result = app.test_client().post('/api/agent/run', json={
+        'mode': 'draft', 'title': 'BFS', 'body': 'BFS와 DFS의 차이가 궁금합니다.',
+    }).json
+    assert result['duplicate'] == expected
+    assert result['recommendation'] == {'low': 'new_post', 'high': 'comment', 'hold': None}[expected]
+    assert reason_fragment in result['reason']
+
+
+def test_draft_browser_requires_fresh_result_and_explicit_save(app):
+    from urllib.parse import urlsplit
+
+    from playwright.sync_api import Error, expect, sync_playwright
+
+    client = app.test_client()
+    checks = []
+    saves = []
+    result = {
+        'duplicate': 'high', 'reason': '같은 답변', 'recommendation': 'comment',
+        'related_posts': [{'post_id': '7', 'title': '관련 글 예시'}],
+        'target_post': {'post_id': '7', 'title': '관련 글 예시'},
+        'suggested_title': '추천 제목', 'suggested_tags': ['BFS'], 'tools': [], 'failures': [],
+        'status': 'ok',
+    }
+
+    def route_request(route):
+        path = urlsplit(route.request.url).path
+        if path == '/api/agent/run':
+            checks.append(route)
+        else:
+            data = route.request.post_data_json if route.request.method == 'POST' else None
+            if data is not None:
+                saves.append(data)
+            response = client.open(path, method=route.request.method, json=data)
+            route.fulfill(status=response.status_code, content_type=response.content_type, body=response.data)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(channel='chrome')
+        except Error as error:
+            if 'distribution' in str(error) and 'not found' in str(error):
+                pytest.skip('Chrome is required for the draft form regression')
+            raise
+        with browser:
+            page = browser.new_page()
+            page.route('http://board.test/**', route_request)
+            page.goto('http://board.test/')
+            check = page.get_by_role('button', name='AI로 점검')
+            expect(check).to_be_hidden()
+            page.get_by_role('link', name='+ 학습 기록 남기기').click()
+            title = page.get_by_label('제목')
+            title.fill('원래 제목')
+            body = page.get_by_label('본문')
+            body.fill('점검할 본문')
+            apply = page.get_by_role('button', name='제목·태그 적용')
+            with page.expect_request('**/api/agent/run'):
+                check.click()
+            expect(check).to_be_disabled()
+            body.fill('점검 중 바뀐 본문')
+            checks[0].fulfill(json=result)
+            expect(apply).to_be_disabled()
+            expect(page.get_by_role('link', name='관련 글 예시').first).to_have_attribute('href', '#post/7')
+            expect(title).to_have_value('원래 제목')
+            with page.expect_request('**/api/agent/run'):
+                check.click()
+            checks[1].fulfill(json=result)
+            expect(apply).to_be_enabled()
+            title.fill('결과가 나온 뒤에 바꾼 제목')
+            expect(apply).to_be_disabled()
+            with page.expect_request('**/api/agent/run'):
+                check.click()
+            checks[2].fulfill(json=result)
+            apply.click()
+            expect(title).to_have_value('추천 제목')
+            expect(body).to_have_value('점검 중 바뀐 본문')
+            expect(page.get_by_label('태그')).to_have_value('BFS')
+            assert not saves and app.extensions['board_db'].posts.count_documents({}) == 0
+            page.get_by_role('button', name='기록 저장하기').click()
+            expect(page.locator('#detail-title')).to_have_text('추천 제목')
+            assert len(saves) == 1 and saves[0]['tags'] == ['BFS']
 
 
 def test_board_crud_and_seed(app):
@@ -47,7 +307,7 @@ def test_board_crud_and_seed(app):
     assert int(post_id) > 32
     assert created.json['post']['author'] == '익명'
     assert client.get('/api/posts').json['posts'][0]['id'] == post_id
-    db.posts.update_one({'_id': post_id}, {'$set': {'embedding': {'old': True}}})
+    store_previous_embedding(db, post_id)
     comment = client.post(f'/api/posts/{post_id}/comments', json={'body': '추가 댓글'})
     assert comment.status_code == 201
     stored = db.posts.find_one({'_id': post_id})
@@ -151,7 +411,7 @@ def test_edit_and_delete_post_and_comment(app):
     original = client.post('/api/posts', json={'title': '원래 제목', 'body': '본문', 'tags': []}).json['post']
     path = f"/api/posts/{original['id']}"
     comment = client.post(path + '/comments', json={'body': '원래 댓글'}).json['comment']
-    db.posts.update_one({'_id': original['id']}, {'$set': {'embedding': {'old': True}}})
+    store_previous_embedding(db, original['id'])
     response = client.put(path, json={'title': '수정 제목', 'body': '수정 본문', 'tags': ['수정'], 'author': '작성자'})
     assert response.status_code == 200
     post = response.json['post']
@@ -161,13 +421,13 @@ def test_edit_and_delete_post_and_comment(app):
     assert post['revision'] == 3
     assert 'embedding' not in db.posts.find_one({'_id': original['id']})
     comment_path = path + '/comments/' + comment['id']
-    db.posts.update_one({'_id': original['id']}, {'$set': {'embedding': {'old': True}}})
+    store_previous_embedding(db, original['id'])
     response = client.put(comment_path, json={'body': '수정 댓글', 'author': '댓글 작성자'})
     assert response.status_code == 200
     assert response.json['comment'] == {**comment, 'body': '수정 댓글', 'author': '댓글 작성자'}
     stored = db.posts.find_one({'_id': original['id']})
     assert stored['revision'] == 4 and 'embedding' not in stored
-    db.posts.update_one({'_id': original['id']}, {'$set': {'embedding': {'old': True}}})
+    store_previous_embedding(db, original['id'])
     assert client.delete(comment_path).status_code == 200
     stored = db.posts.find_one({'_id': original['id']})
     assert stored['comments'] == [] and stored['revision'] == 5 and 'embedding' not in stored

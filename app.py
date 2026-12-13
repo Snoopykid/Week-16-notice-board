@@ -6,8 +6,12 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge, UnsupportedMediaType
 
-from board_db import BoardDB, BoardError
+from board_db import BoardDB, BoardError, text, validate_id
+from board_mcp_client import StdioBoard
+from draft_agent import review_draft
+from llm import ModelError
 from mongo_schema import initialize_database
+from rag import MAX_QUESTION_LENGTH, RAG
 
 
 def create_app(config=None):
@@ -30,6 +34,9 @@ def create_app(config=None):
     app.extensions['mongo_client'] = client
     app.extensions['board_db'] = db
     board = BoardDB(db)
+    rag = RAG(db)
+    mcp = StdioBoard(app.config['BOARD_MONGODB_URI'], app.config['BOARD_MONGODB_DB'])
+    app.extensions['board_mcp'] = mcp
 
     def payload():
         data = request.get_json()
@@ -38,6 +45,7 @@ def create_app(config=None):
         return data
 
     @app.errorhandler(BoardError)
+    @app.errorhandler(ModelError)
     def board_error(error):
         return jsonify(error={'code': error.code, 'message': error.message}), error.status
 
@@ -53,7 +61,23 @@ def create_app(config=None):
 
     @app.get('/')
     def index():
-        return render_template('board.html')
+        return render_template('board.html', max_question_length=MAX_QUESTION_LENGTH)
+
+    @app.post('/api/rag/ask')
+    def ask():
+        return jsonify(rag.ask(payload().get('question')))
+
+    @app.post('/api/agent/run')
+    def run_agent():
+        data = payload()
+        if data.get('mode') != 'draft':
+            raise BoardError('invalid_mode', '초안 점검 모드만 지원합니다.')
+        title = text(data.get('title'), '제목', 120)
+        body = text(data.get('body'), '본문', 4000)
+        post_id = data.get('post_id')
+        if post_id is not None:
+            validate_id(post_id)
+        return jsonify(review_draft(db, rag, mcp, title, body, post_id))
 
     @app.get('/api/posts')
     def list_posts():
