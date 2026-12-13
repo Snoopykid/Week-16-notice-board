@@ -72,10 +72,10 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = form.querySelector('button');
   if (button.disabled) return;
-  const question = form.elements.question.value.trim();
+  const question = form.elements.question.value;
   results.hidden = true;
   cells.replaceChildren();
-  if (!question || Array.from(question).length > 1000) {
+  if (!question.trim() || Array.from(question).length > 1000) {
     statusLine.textContent = '질문을 1~1000자로 입력해 주세요.';
     return;
   }
