@@ -90,13 +90,15 @@
 | `rag=false`이면 근거 무시 | `rag=false`에 `None`·문자열·5건·잘못된 항목 전송 | tests/test_rag_compare.py::test_retry_without_rag_ignores_evidence | 모의 | 200, Gemini 단독 1회 호출, 검색 0회, 출처 없음 | 단독 칸 재시도가 근거 형식 때문에 실패 |
 | Gemini 호환 주소 `json_object` 지원 | `BOARD_TEST_OPENAI=1`과 `GEMINI_API_KEY`·`GEMINI_CHAT_MODEL` 설정 후 `llm.generate_chat_json('gemini', ...)` 실행 | tests/test_live_llm.py::test_provider_gemini_chat_json_object | 실제 (`BOARD_TEST_OPENAI=1`과 `GEMINI_API_KEY`가 모두 있어야 실행, 모델명이 없어도 건너뜀) | `{answer: '확인', count: 1}` 반환 | 호환 주소가 `json_object`를 지원하지 않는 위험(3-1) |
 
+최종 검증 결과(1회차, 격리 MongoDB 127.0.0.1:27018): `python -m pytest tests/test_rag_compare.py tests/test_logs.py tests/test_live_llm.py -q -rs` 136 통과·0 실패·4 건너뜀(실제 호출 테스트, `BOARD_TEST_OPENAI=1`로 재실행 시 API 키 미설정으로 건너뜀), 전체 `python -m pytest -q -rs` 225 통과·0 실패·6 건너뜀(실제 호출 4, `BOARD_BROWSER_URL` 필요 브라우저 테스트 2).
+
 ### 4-1. 최종 검증 기록
 
 검증 봇이 최종 검증마다 한 줄씩 추가한다. 실패 횟수는 이 표로 센다.
 
 | 회차 | 날짜 | PR·커밋 | 판정 (머지 가능/수정 필요) | 이유 |
 | --- | --- | --- | --- | --- |
-| 1 | [YYYY-MM-DD] | [링크 또는 SHA] | [판정] | [실패한 테스트·약해진 테스트 등] |
+| 1 | 2026-12-14 | [`401b975`](https://github.com/Snoopykid/Week-16-notice-board/pull/1) (PR #1) | 머지 가능 | 승인 테스트 3개 파일과 명세서 1~4절이 기준본과 동일(`tests/test_logs.py` SHA256 `F2EDA953C826…` 일치), 4절 테스트 함수 모두 존재, conftest 변경 없음. 4절 모의 테스트 모두 통과, `test_provider_gemini_chat_json_object`는 `GEMINI_API_KEY` 미설정으로 건너뜀(허용) |
 
 ## 5. 유저 테스트 검증
 

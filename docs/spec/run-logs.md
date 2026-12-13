@@ -79,13 +79,15 @@
 | DB 조회 실패 | `Collection` 읽기 메서드가 `PyMongoError`를 던지게 함 | tests/test_logs.py::test_database_failure_uses_existing_error | 모의 (DB 오류 주입) | 500, "저장소 요청에 실패했습니다" | DB 오류가 처리되지 않은 예외로 노출 |
 | 조회용 인덱스 멱등 생성 | `initialize_database`를 두 번 더 실행 후 `index_information()` 확인 | tests/test_logs.py::test_log_indexes_are_idempotent | 실제 (테스트 DB) | `agent_runs.started_at`, `agent_tool_calls.run_id+order`, `mcp_tool_calls.run_id+started_at` 인덱스 존재, 오류 없음 | 인덱스 누락·재실행 시 충돌 |
 
+최종 검증 결과(1회차, 격리 MongoDB 127.0.0.1:27018): `python -m pytest tests/test_rag_compare.py tests/test_logs.py tests/test_live_llm.py -q -rs` 136 통과·0 실패·4 건너뜀(실제 호출 테스트, `BOARD_TEST_OPENAI=1`로 재실행 시 API 키 미설정으로 건너뜀), 전체 `python -m pytest -q -rs` 225 통과·0 실패·6 건너뜀(실제 호출 4, `BOARD_BROWSER_URL` 필요 브라우저 테스트 2).
+
 ### 4-1. 최종 검증 기록
 
 검증 봇이 최종 검증마다 한 줄씩 추가한다. 실패 횟수는 이 표로 센다.
 
 | 회차 | 날짜 | PR·커밋 | 판정 (머지 가능/수정 필요) | 이유 |
 | --- | --- | --- | --- | --- |
-| 1 | [YYYY-MM-DD] | [링크 또는 SHA] | [판정] | [실패한 테스트·약해진 테스트 등] |
+| 1 | 2026-12-14 | [`401b975`](https://github.com/Snoopykid/Week-16-notice-board/pull/1) (PR #1) | 머지 가능 | 승인 테스트 3개 파일과 명세서 1~4절이 기준본과 동일(`tests/test_logs.py` SHA256 `F2EDA953C826…` 일치), 4절 테스트 함수 모두 존재, conftest 변경 없음. 4절 테스트 18개 모두 통과, 건너뜀 없음 |
 
 ## 5. 유저 테스트 검증
 
