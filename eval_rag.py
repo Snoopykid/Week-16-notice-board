@@ -10,6 +10,7 @@
 최종 세트(F01~F05)는 설정을 확정한 뒤 옮겼다. 결과를 보고 설정을 고치지 않는다.
 """
 import argparse
+import os
 import time
 
 from rag import MAX_PER_POST, TOP_K, answer_question, vector_search
@@ -45,7 +46,12 @@ FINAL_SET = [
 ]
 
 DEPTH = 20  # 순위를 볼 때 top-k 밖까지 확인하는 깊이
-LLM_INTERVAL = 13  # 초. Gemini 무료 등급의 분당 5회 제한을 넘지 않게 쉰다.
+
+
+def llm_interval():
+    """Gemini 무료 등급의 분당 5회 제한을 넘지 않게 쉬는 시간(초)."""
+    return 13 if os.getenv("CHAT_MODEL", "").startswith("gemini") else 0
+
 
 
 def score(hits, core, related, top_k):
@@ -109,7 +115,7 @@ def check_answers():
         result = answer_question(question)
         stage = "LLM" if result["llm_called"] else "거리"
         if result["llm_called"]:
-            time.sleep(LLM_INTERVAL)
+            time.sleep(llm_interval())
         verdict = "답변" if result["grounded"] else f"거절({stage})"
         print(f"{qid} {verdict}\n    {' '.join(result['answer'].split())}", flush=True)
         if core:
@@ -138,7 +144,7 @@ def run_final():
             s = score(log["chunks"], core, related, TOP_K) if log["chunks"] else None
             print(f"핵심 글 순위 {s and s['rank']}, 들어온 핵심 글 {s and s['found']}, {s and s['top_posts']}")
             if log["llm_called"]:
-                time.sleep(LLM_INTERVAL)
+                time.sleep(llm_interval())
 
 
 def main():

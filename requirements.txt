@@ -2,6 +2,7 @@ pymongo
 python-dotenv
 flask
 langchain-google-genai
+langchain-anthropic
 langchain-text-splitters
 # Intel Mac용 고정 버전 (torch는 2.2.2가 마지막). transformers를 올리면 BGE-M3 로딩이 막힐 수 있다.
 torch==2.2.2
