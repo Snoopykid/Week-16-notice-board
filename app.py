@@ -8,10 +8,11 @@ from werkzeug.exceptions import BadRequest, RequestEntityTooLarge, UnsupportedMe
 
 from board_db import BoardDB, BoardError, text, validate_id
 from board_mcp_client import StdioBoard
+from chat_agent import MAX_CHAT_LENGTH, run_chat
 from draft_agent import review_draft
 from llm import ModelError
 from mongo_schema import initialize_database
-from rag import MAX_QUESTION_LENGTH, RAG
+from rag import RAG
 
 
 def create_app(config=None):
@@ -61,7 +62,7 @@ def create_app(config=None):
 
     @app.get('/')
     def index():
-        return render_template('board.html', max_question_length=MAX_QUESTION_LENGTH)
+        return render_template('board.html', max_chat_length=MAX_CHAT_LENGTH)
 
     @app.post('/api/rag/ask')
     def ask():
@@ -70,8 +71,13 @@ def create_app(config=None):
     @app.post('/api/agent/run')
     def run_agent():
         data = payload()
+        if data.get('mode') == 'chat':
+            message = text(data.get('message'), '메시지', MAX_CHAT_LENGTH)
+            return jsonify(run_chat(db, rag, mcp, message=message))
+        if data.get('mode') == 'summary':
+            return jsonify(run_chat(db, rag, mcp, post_id=validate_id(data.get('post_id'))))
         if data.get('mode') != 'draft':
-            raise BoardError('invalid_mode', '초안 점검 모드만 지원합니다.')
+            raise BoardError('invalid_mode', '채팅, 요약 또는 초안 점검 모드를 선택하세요.')
         title = text(data.get('title'), '제목', 120)
         body = text(data.get('body'), '본문', 4000)
         post_id = data.get('post_id')

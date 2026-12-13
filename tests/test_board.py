@@ -1,5 +1,6 @@
 import os
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from time import monotonic, sleep
 from uuid import uuid4
@@ -41,6 +42,25 @@ def app():
     application.extensions['board_mcp'].close()
     application.extensions['mongo_client'].drop_database(name)
     application.extensions['mongo_client'].close()
+
+
+def test_mcp_search_combines_literal_keyword_tag_and_utc_dates(app):
+    client = app.test_client()
+    db = app.extensions['board_db']
+    mcp = app.extensions['board_mcp']
+    matches = []
+    for body, tags, day in [('Use C++', ['graphs'], 1), ('C is different', ['graphs'], 1),
+                             ('Use C++', ['other'], 1), ('Use C++', ['graphs'], 2)]:
+        post = client.post('/api/posts', json={'title': 'Fixture', 'body': body, 'tags': tags}).json['post']
+        db.posts.update_one({'_id': post['id']}, {'$set': {'created_at': datetime(2026, 1, day, tzinfo=timezone.utc)}})
+        matches.append(post['id'])
+    run_id = str(uuid4())
+    result = mcp.call('search_posts', {'keyword': 'c++', 'tag': 'graphs', 'date_from': '2026-01-01',
+                                       'date_to': '2026-01-02', 'run_id': run_id}, monotonic() + 15)
+    assert [post['id'] for post in result['posts']] == matches[:1]
+    event = db.mcp_tool_calls.find_one({'run_id': run_id})
+    assert event['tool'] == 'search_posts' and event['status'] == 'ok'
+    assert 'c++' not in repr(event) and 'graphs' not in repr(event)
 
 
 def test_draft_review_through_real_stdio(app, monkeypatch):
@@ -241,7 +261,7 @@ def test_draft_browser_requires_fresh_result_and_explicit_save(app):
         if path == '/api/agent/run':
             checks.append(route)
         else:
-            data = route.request.post_data_json if route.request.method == 'POST' else None
+            data = route.request.post_data_json if route.request.method in ('POST', 'PUT') else None
             if data is not None:
                 saves.append(data)
             response = client.open(path, method=route.request.method, json=data)
@@ -291,6 +311,19 @@ def test_draft_browser_requires_fresh_result_and_explicit_save(app):
             page.get_by_role('button', name='기록 저장하기').click()
             expect(page.locator('#detail-title')).to_have_text('추천 제목')
             assert len(saves) == 1 and saves[0]['tags'] == ['BFS']
+
+            post_id = page.url.rsplit('/', 1)[-1]
+            page.locator('#edit-post').click()
+            expect(title).to_have_value('추천 제목')
+            with page.expect_request('**/api/agent/run') as edited:
+                check.click()
+            assert edited.value.post_data_json['post_id'] == post_id
+            checks[3].fulfill(json={**result, 'suggested_title': '수정 추천 제목'})
+            apply.click()
+            expect(title).to_have_value('수정 추천 제목')
+            assert client.get(f'/api/posts/{post_id}').json['post']['title'] == '추천 제목'
+            page.get_by_role('button', name='수정 저장하기').click()
+            expect(page.locator('#detail-title')).to_have_text('수정 추천 제목')
 
 
 def test_board_crud_and_seed(app):
@@ -402,7 +435,7 @@ def test_missing_config(monkeypatch):
 def test_page(app):
     response = app.test_client().get('/')
     assert response.status_code == 200
-    assert '송하우의 뇌' in response.text
+    assert '<title>크래프톤 개념 노트</title>' in response.text
 
 
 def test_edit_and_delete_post_and_comment(app):

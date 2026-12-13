@@ -9,6 +9,11 @@ const postForm = $('#post-form');
 const draftCheck = $('#check-draft');
 const draftStatus = $('#draft-status');
 const draftResult = $('#draft-result');
+const summaryButton = $('#summarize-post');
+const summaryResult = $('#detail-summary');
+const summaryStatus = $('#summary-status');
+const chatPanel = $('#chat-panel');
+const chatToggle = $('#open-chat');
 
 function node(tag, value, className) {
   const element = document.createElement(tag);
@@ -43,6 +48,10 @@ async function route() {
   for (const name of ['list', 'detail', 'write']) $(`#${name}-view`).hidden = name !== view;
   $('#status').textContent = view === 'write' ? '' : '기록을 불러오는 중…';
   currentPost = null;
+  summaryButton.disabled = true;
+  summaryResult.hidden = true;
+  summaryResult.replaceChildren();
+  summaryStatus.textContent = '';
   editingPost = null;
   draftResult.hidden = true;
   draftResult.replaceChildren();
@@ -67,7 +76,7 @@ async function route() {
         draftCheck.disabled = false;
         $('#post-form button[type="submit"]').disabled = pendingForms.has($('#post-form'));
       }
-      if (!$('#ask-form').contains(document.activeElement)) $('#write-title').focus();
+      if (!chatPanel.contains(document.activeElement)) $('#write-title').focus();
     } else if (view === 'list') {
       const {posts} = await api('/api/posts');
       if (version !== routeVersion) return;
@@ -85,6 +94,7 @@ async function route() {
       if (version !== routeVersion) return;
       if (post.id !== previousPost) $('#comment-form').reset();
       currentPost = post.id;
+      summaryButton.disabled = false;
       $('#edit-post').href = `#edit/${post.id}`;
       $('#detail-title').textContent = post.title;
       $('#detail-meta').textContent = `${post.author} · ${date(post.created_at)}`;
@@ -131,7 +141,7 @@ async function route() {
           `/api/posts/${post.id}/comments/${comment.id}`, '댓글을 삭제할까요?', false));
         $('#comments').append(item);
       }
-      if (!$('#ask-form').contains(document.activeElement)) $('#detail-title').focus();
+      if (!chatPanel.contains(document.activeElement)) $('#detail-title').focus();
     }
     if (version === routeVersion) $('#status').textContent = '';
   } catch (failure) {
@@ -297,18 +307,85 @@ $('#comment-form').addEventListener('submit', (event) => submit(event, async (fo
     await route();
   }
 }));
+function openChat(open) {
+  chatPanel.hidden = !open;
+  chatToggle.setAttribute('aria-expanded', String(open));
+  if (open) $('#ask-form').elements.message.focus();
+  else chatToggle.focus();
+}
+chatToggle.addEventListener('click', () => openChat(chatPanel.hidden));
+$('#close-chat').addEventListener('click', () => openChat(false));
+chatPanel.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') openChat(false);
+});
+
+function renderSummary(container, summary) {
+  if (summary.scope === 'full') {
+    container.append(node('h3', '본문 핵심'), node('p', summary.body_summary, 'body'));
+  }
+  container.append(node('h3', '댓글 요약'),
+    node('p', summary.comment_count ? summary.comments_summary : '아직 댓글이 없다.', 'body'));
+}
+
+const failureMessages = {
+  deadline_exceeded: '시간 제한 초과', tool_budget_exhausted: '도구 시도 횟수 제한 도달',
+  mcp_disconnected: '도구 서버 연결 끊김', mcp_tool_error: '도구가 요청을 처리하지 못함',
+  model_not_configured: '모델 설정 필요', model_timeout: '모델 응답 시간 초과',
+  model_transient: '일시적인 모델 호출 오류', model_unavailable: '모델 호출 실패',
+  database_timeout: '저장소 응답 시간 초과', database_error: '저장소 요청 실패',
+  post_not_found: '글을 찾을 수 없음', log_unavailable: '실행 기록 저장 실패',
+  invalid_input: '입력 조건 오류', invalid_source: '출처 확인 실패'
+};
+
+function renderFailures(container, failures) {
+  if (!failures.length) return;
+  const errors = node('ul', undefined, 'chat-notice');
+  for (const {tool, error} of failures) {
+    errors.append(node('li', `${tool} · ${failureMessages[error] || error}`));
+  }
+  container.append(node('strong', '실패한 시도'), errors);
+}
+
+summaryButton.addEventListener('click', async () => {
+  const postId = currentPost;
+  const version = routeVersion;
+  const hash = location.hash;
+  const sameView = () => currentPost === postId && routeVersion === version && location.hash === hash;
+  if (!postId || summaryButton.disabled) return;
+  summaryButton.disabled = true;
+  summaryResult.hidden = true;
+  summaryResult.replaceChildren();
+  summaryStatus.textContent = '본문과 댓글을 요약하는 중…';
+  try {
+    const result = await api('/api/agent/run', {mode: 'summary', post_id: postId});
+    if (!sameView()) return;
+    if (result.summary) renderSummary(summaryResult, result.summary);
+    renderFailures(summaryResult, result.failures);
+    summaryResult.hidden = !summaryResult.childElementCount;
+    summaryStatus.textContent = result.summary ? 'AI 요약이 준비되었습니다.' : result.answer;
+  } catch (failure) {
+    if (sameView()) summaryStatus.textContent = `요약 요청 실패 · ${failure.message}`;
+  } finally {
+    if (sameView()) summaryButton.disabled = false;
+  }
+});
+
 $('#ask-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const button = form.querySelector('button[type="submit"]');
   if (button.disabled) return;
-  const input = form.elements.question;
-  const question = input.value;
+  const input = form.elements.message;
+  const message = input.value.trim();
   const transcript = $('#ask-transcript');
   const status = $('#ask-status');
-  const pending = '게시판에서 근거를 찾는 중…';
+  if (!message) {
+    status.textContent = '메시지를 입력해 주세요.';
+    return;
+  }
+  const pending = '요청을 확인하는 중…';
   const questionBubble = node('div', undefined, 'chat-message chat-question');
-  questionBubble.append(node('strong', '나'), node('p', question, 'body'));
+  questionBubble.append(node('strong', '나'), node('p', message, 'body'));
   const reply = node('div', undefined, 'chat-message');
   const answer = node('p', pending, 'body');
   reply.append(node('strong', 'AI'), answer);
@@ -322,23 +399,41 @@ $('#ask-form').addEventListener('submit', async (event) => {
   const followReply = () => transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight <= 2;
   let stickToBottom;
   try {
-    const result = await api('/api/rag/ask', {question});
+    const result = await api('/api/agent/run', {mode: 'chat', message});
     stickToBottom = followReply();
-    answer.textContent = result.answer;
-    if (result.insufficient_evidence) answer.classList.add('chat-notice');
+    answer.textContent = result.summary && !result.summary.comment_count ? '' : result.answer;
+    answer.hidden = !answer.textContent;
+    if (result.status !== 'ok') answer.classList.add('chat-notice');
+    if (result.summary) renderSummary(reply, result.summary);
+    if (result.suggested_title) reply.append(node('p', `추천 제목 · ${result.suggested_title}`, 'body'));
+    if (result.suggested_tags) {
+      reply.append(node('p', `추천 태그 · ${result.suggested_tags.join(', ') || '없음'}`, 'body'));
+    }
     if (result.sources.length) {
       const sources = node('ul', undefined, 'chat-sources');
-      for (const {post_id, title} of result.sources) {
-        const link = node('a', title);
+      const posts = result.target_post ? [result.target_post, ...result.sources.filter(
+        post => post.post_id !== result.target_post.post_id)] : result.sources;
+      for (const {post_id, title} of posts) {
+        const link = node('a', `${title} · 글 ${post_id}`);
         link.href = `#post/${encodeURIComponent(post_id)}`;
+        link.addEventListener('click', () => openChat(false));
         const item = node('li');
         item.append(link);
         sources.append(item);
       }
-      reply.append(node('strong', '출처'), sources);
+      reply.append(node('strong', '참고 게시글'), sources);
     }
+    if (result.tools.length) {
+      const steps = node('ul');
+      for (const tool of result.tools) {
+        steps.append(node('li', `${tool.tool}${tool.post_id ? ` · 글 ${tool.post_id}` : ''}` +
+          `${tool.retry ? ' · 재시도' : ''} · ${tool.status === 'ok' ? '성공' : '실패'}`));
+      }
+      reply.append(node('strong', '사용 도구'), steps);
+    }
+    renderFailures(reply, result.failures);
     input.value = '';
-    status.textContent = result.insufficient_evidence ? '질문에 답할 근거가 부족합니다.' : '답변이 준비되었습니다.';
+    status.textContent = result.answer || '답변이 준비되었습니다.';
   } catch {
     stickToBottom ??= followReply();
     answer.textContent = '답변을 가져오지 못했습니다. 질문을 다시 보내 주세요.';

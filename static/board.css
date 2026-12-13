@@ -7,32 +7,28 @@
 .comment-edit-form { margin: 16px 0 0; }
 .comment-edit-form button { margin-right: 8px; }
 
-.board-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
-  grid-template-areas: "board chat";
-  gap: 24px;
-  align-items: start;
-}
-.board-views { grid-area: board; min-width: 0; }
 .board-views > #status:empty { display: none; }
 #posts > .post-card { min-width: 0; overflow-wrap: anywhere; }
+#open-chat, #chat-panel { position: fixed; inset-inline-end: 12px; z-index: 2; }
+#open-chat { bottom: 12px; }
 #chat-panel {
-  grid-area: chat;
-  position: sticky;
-  top: 24px;
-  min-width: 0;
+  bottom: 66px;
+  width: min(390px, calc(100% - 24px));
+  max-height: calc(100dvh - 78px);
+  overflow-y: auto;
   padding: 16px;
   border: 1px solid #dce3d7;
   border-radius: 12px;
   background: #fffefa;
+  box-shadow: 0 12px 32px #20372d26;
 }
-#chat-panel h2 { margin: 0 0 12px; }
+.chat-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#chat-panel h2 { margin: 0; }
 #ask-transcript {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 42vh;
+  max-height: min(42dvh, 360px);
   overflow-y: auto;
   padding: 4px;
 }
@@ -47,14 +43,16 @@
 .chat-notice { font-weight: 600; color: #765033; }
 .chat-sources { margin: 6px 0 0; padding-inline-start: 20px; font-size: 13px; }
 .chat-sources a { color: #285e42; text-decoration: underline; }
-#draft-status:empty { display: none; }
-#draft-result {
+#draft-status:empty, #summary-status:empty { display: none; }
+#draft-result, #detail-summary {
   padding: 16px;
   border: 1px solid #dce3d7;
   border-radius: 12px;
   background: #fffefa;
   overflow-wrap: anywhere;
 }
+#detail-summary { margin-top: 12px; }
+#detail-summary h3 { margin: 0; }
 #draft-result h3 { margin-top: 0; }
 #draft-result a { color: #285e42; text-decoration: underline; }
 #ask-form { margin: 12px 0 0; }
@@ -69,12 +67,4 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-@media (min-width: 881px) and (max-width: 1020px) {
-  .posts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 880px) {
-  .board-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "chat" "board"; }
-  #chat-panel { position: static; }
-  #ask-transcript { max-height: 25vh; }
 }

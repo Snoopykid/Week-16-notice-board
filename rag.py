@@ -219,7 +219,9 @@ class RAG:
 
     def ask(self, question: str) -> dict:
         question = text(question, '질문', MAX_QUESTION_LENGTH)
-        hits = self.retrieve(question)
+        return self.answer_from_hits(question, self.retrieve(question))
+
+    def answer_from_hits(self, question, hits):
         if not hits:
             return {'answer': INSUFFICIENT_ANSWER, 'sources': [], 'insufficient_evidence': True}
         chunks = [{key: hit[key] for key in ('post_id', 'chunk_no', 'title', 'text')} for hit in hits]

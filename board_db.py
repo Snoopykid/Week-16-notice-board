@@ -69,6 +69,21 @@ class BoardDB:
             raise BoardError('post_not_found', '게시글을 찾을 수 없습니다.', 404)
         return serialize(post)
 
+    def search_posts(self, keyword, tag, date_from, date_to):
+        query = {}
+        if keyword:
+            pattern = re.escape(keyword)
+            query['$or'] = [{field: {'$regex': pattern, '$options': 'i'}}
+                            for field in ('title', 'body', 'comments.body')]
+        if tag:
+            query['tags'] = tag
+        if date_from or date_to:
+            query['created_at'] = {key: datetime.combine(value, datetime.min.time(), timezone.utc)
+                                   for key, value in (('$gte', date_from), ('$lt', date_to)) if value}
+        return [serialize(post) for post in self.db.posts.find(
+            query, {'title': 1, 'tags': 1, 'created_at': 1}
+        ).sort([('created_at', -1), ('_id', 1)]).limit(10)]
+
     def create_post(self, title, body, tags, author=None):
         fields = post_fields(title, body, tags, author)
         counter = self.db.counters.find_one_and_update(

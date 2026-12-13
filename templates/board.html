@@ -9,16 +9,17 @@
 </head>
 <body>
   <header><a class="brand" href="#">크래프톤 개념 노트</a><a class="button" href="#write">+ 학습 기록 남기기</a></header>
-  <main class="board-layout">
-    <aside id="chat-panel" aria-labelledby="ask-heading">
-      <h2 id="ask-heading">AI 채팅</h2>
+  <button id="open-chat" type="button" aria-controls="chat-panel" aria-expanded="false">AI 도우미</button>
+  <aside id="chat-panel" aria-labelledby="ask-heading" hidden>
+      <div class="chat-heading"><h2 id="ask-heading">AI 도우미</h2><button id="close-chat" class="secondary" type="button">닫기</button></div>
       <div id="ask-transcript" role="region" aria-label="대화 기록" tabindex="0" hidden></div>
       <form id="ask-form">
-        <label>질문 <textarea name="question" required maxlength="{{ max_question_length }}" rows="2" placeholder="게시판 기록에 대해 질문하세요."></textarea></label>
-        <button type="submit">질문 보내기</button>
+        <label>메시지 <textarea name="message" required maxlength="{{ max_chat_length }}" rows="2" placeholder="게시판 질문, 초안 확인, 댓글 요약을 요청하세요."></textarea></label>
+        <button type="submit">보내기</button>
       </form>
       <p id="ask-status" class="visually-hidden" role="status"></p>
-    </aside>
+  </aside>
+  <main>
     <div class="board-views">
     <p id="status" role="status" aria-live="polite"></p>
     <section id="list-view">
@@ -26,7 +27,7 @@
     </section>
     <section id="detail-view" hidden>
       <a href="#" class="back">← 전체 기록</a>
-      <article><div id="detail-tags" class="tags"></div><h1 id="detail-title" tabindex="-1"></h1><p id="detail-meta" class="meta"></p><p id="detail-body" class="body"></p><div class="actions"><button disabled title="Day 5에서 연결됩니다">AI로 댓글 흐름 요약 · 준비 중</button><a id="edit-post" class="button secondary">수정</a><button id="delete-post" class="danger" type="button">삭제</button></div></article>
+      <article><div id="detail-tags" class="tags"></div><h1 id="detail-title" tabindex="-1"></h1><p id="detail-meta" class="meta"></p><p id="detail-body" class="body"></p><div class="actions"><button id="summarize-post" type="button" disabled>AI 요약</button><a id="edit-post" class="button secondary">수정</a><button id="delete-post" class="danger" type="button">삭제</button></div><div id="detail-summary" role="region" aria-label="AI 요약 결과" hidden></div><p id="summary-status" role="status"></p></article>
       <h2>함께 생각하기 <span id="comment-count"></span></h2><div id="comments"></div>
       <form id="comment-form"><label>작성자 <input name="author" maxlength="40" placeholder="익명 (선택)"></label><label>댓글 <textarea name="body" required maxlength="500" rows="3" placeholder="생각이나 질문을 나눠 주세요."></textarea></label><button type="submit">댓글 남기기</button></form>
     </section>
