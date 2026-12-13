@@ -1,7 +1,7 @@
 import os
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, abort, jsonify, render_template, request
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge, UnsupportedMediaType
@@ -10,9 +10,9 @@ from board_db import BoardDB, BoardError, text, validate_id
 from board_mcp_client import StdioBoard
 from chat_agent import MAX_CHAT_LENGTH, run_chat
 from draft_agent import review_draft
-from llm import ModelError
+from llm import CHAT_PROVIDERS, ModelError
 from mongo_schema import initialize_database
-from rag import RAG
+from rag import MAX_QUESTION_LENGTH, RAG
 
 
 def create_app(config=None):
@@ -48,6 +48,8 @@ def create_app(config=None):
     @app.errorhandler(BoardError)
     @app.errorhandler(ModelError)
     def board_error(error):
+        if error.code == 'rag_revision_changed' and request.endpoint in ('compare', 'compare_cell'):
+            return jsonify(error={'code': error.code, 'message': '게시글이 변경되었습니다. 다시 비교해 주세요'}), 409
         return jsonify(error={'code': error.code, 'message': error.message}), error.status
 
     @app.errorhandler(BadRequest)
@@ -58,11 +60,61 @@ def create_app(config=None):
 
     @app.errorhandler(PyMongoError)
     def database_error(error):
-        return jsonify(error={'code': 'database_error', 'message': '저장소 요청에 실패했습니다. 잠시 후 다시 시도하세요.'}), 500
+        message = '저장소 요청에 실패했습니다. 잠시 후 다시 시도하세요.'
+        if request.endpoint == 'logs':
+            return render_template('logs.html', database_error=message), 500
+        return jsonify(error={'code': 'database_error', 'message': message}), 500
 
     @app.get('/')
     def index():
         return render_template('board.html', max_chat_length=MAX_CHAT_LENGTH)
+
+    @app.get('/logs')
+    def logs():
+        if request.remote_addr not in ('127.0.0.1', '::1'):
+            abort(404)
+        statuses = ('ok', 'partial', 'timed_out')
+        status = request.args.get('status')
+        unknown_status = status is not None and status not in statuses
+        status = status if status in statuses else None
+        with db.agent_runs.find({'status': status} if status else {}).sort('started_at', -1).limit(100) as cursor:
+            runs = list(cursor)
+        run_id = request.args.get('run')
+        selection = {'run_id': run_id}
+        selected = db.agent_runs.find_one({'_id': run_id}) if run_id is not None else None
+        agent_calls, mcp_calls = [], []
+        if selected is not None:
+            with db.agent_tool_calls.find(selection).sort('order', 1) as cursor:
+                retries = 0
+                for call in cursor:
+                    retries = retries + 1 if call.get('retry') is True else 0
+                    agent_calls.append({**call, 'retry_number': retries})
+            with db.mcp_tool_calls.find(selection).sort('started_at', 1) as cursor:
+                mcp_calls = list(cursor)
+        return render_template('logs.html', runs=runs, statuses=statuses, status=status,
+                               unknown_status=unknown_status, run_id=run_id, selected=selected,
+                               agent_calls=agent_calls, mcp_calls=mcp_calls)
+
+    @app.get('/rag/compare')
+    def compare_page():
+        return render_template('rag_compare.html')
+
+    @app.post('/api/rag/compare')
+    def compare():
+        question = text(payload().get('question'), '질문', MAX_QUESTION_LENGTH)
+        return jsonify(rag.compare(question))
+
+    @app.post('/api/rag/compare/cell')
+    def compare_cell():
+        data = payload()
+        question = text(data.get('question'), '질문', MAX_QUESTION_LENGTH)
+        model, use_rag = data.get('model'), data.get('rag')
+        if not isinstance(model, str) or model not in CHAT_PROVIDERS or type(use_rag) is not bool:
+            raise BoardError('invalid_input', '모델과 RAG 사용 여부를 확인해 주세요.')
+        hits = rag.read_compare_evidence(data.get('evidence')) if use_rag else []
+        cell = rag.compare_cell(question, model, use_rag, hits)
+        rag.check_compare_revisions(hits)
+        return jsonify(cell=cell)
 
     @app.post('/api/rag/ask')
     def ask():

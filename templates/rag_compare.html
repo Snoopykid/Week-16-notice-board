@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAG 비교 · 크래프톤 개념 노트</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='board.css') }}">
+  <script defer src="{{ url_for('static', filename='rag_compare.js') }}"></script>
+</head>
+<body>
+  <header><a class="brand" href="{{ url_for('index') }}">크래프톤 개념 노트</a></header>
+  <main>
+    <h1>RAG 비교</h1>
+    <form id="compare-form">
+      <label>질문 <textarea name="question" rows="3"></textarea></label>
+      <button type="submit">비교</button>
+    </form>
+    <p id="status" role="status"></p>
+    <section id="compare-results" hidden>
+      <h2>검색된 게시판 근거</h2>
+      <div id="compare-evidence"></div>
+      <div id="compare-cells" class="feature-grid"></div>
+    </section>
+  </main>
+</body>
+</html>
