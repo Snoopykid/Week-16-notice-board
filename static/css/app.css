@@ -123,6 +123,8 @@ body {
 .btn-primary:hover { background: var(--semantic-surface-brand-strong); }
 .btn-secondary { background: var(--semantic-surface-neutral-secondary); color: var(--semantic-foreground-neutral-primary); }
 .btn-secondary:hover { background: var(--semantic-surface-neutral-strong); }
+.btn-ai { background: var(--semantic-surface-brand-subtle); color: var(--semantic-foreground-brand-strong); }
+.btn-ai:hover { background: var(--semantic-surface-brand-subtle-hover); }
 .btn:disabled { background: var(--semantic-surface-disable-primary); color: var(--semantic-foreground-disable-primary); cursor: default; }
 .error {
   padding: var(--spacing-12); border-radius: var(--radius-8);
@@ -251,3 +253,21 @@ body {
 .body th, .body td { border: 1px solid var(--semantic-line-neutral-secondary); padding: var(--spacing-8) var(--spacing-12); }
 .body hr { border: 0; border-top: 1px solid var(--semantic-line-neutral-tertiary); margin: var(--spacing-32) 0; }
 .body img { max-width: 100%; }
+
+/* 상세: AI 요약 */
+.summary { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-12); margin-top: var(--spacing-24); }
+.summary-result {
+  align-self: stretch; padding: var(--spacing-16); border-left: 3px solid var(--semantic-surface-brand-primary);
+  border-radius: var(--radius-8); background: var(--semantic-surface-brand-subtle);
+}
+.summary-result h2 { margin: 0 0 var(--spacing-8); color: var(--semantic-foreground-brand-strong); }
+#summary-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.skeleton { align-self: stretch; display: flex; flex-direction: column; gap: var(--spacing-8); }
+.skeleton span {
+  height: var(--spacing-16); border-radius: var(--radius-4); background: var(--semantic-surface-neutral-secondary);
+  animation: skeleton-pulse calc(var(--motion-duration-normal) * 4) ease-in-out infinite alternate;
+}
+.skeleton span:last-child { width: 60%; }
+@keyframes skeleton-pulse { to { opacity: 0.4; } }
+.summary-error { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-8); }
+.summary-error .error { align-self: stretch; }

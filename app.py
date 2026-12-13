@@ -10,6 +10,7 @@ from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError
 
 from build_index import index_post
+from mcp_client import call_tool
 from rag import answer_question, embed
 
 load_dotenv()
@@ -146,6 +147,22 @@ def create_comment(post_id):
         return not_found()
     indexer.submit(reindex, post_id)
     return jsonify(comment), 201
+
+
+@app.post("/api/posts/<post_id>/summary")
+def summarize_post(post_id):
+    """할 일이 정해진 기능이라 Agent 없이 MCP tool을 바로 부른다. 로그는 tool_logs에 남는다."""
+    if posts.count_documents({"_id": post_id}, limit=1) == 0:
+        return not_found()
+    try:
+        result = call_tool("summarize_thread", {"post_id": post_id})
+    except Exception:
+        app.logger.exception("MCP 호출 실패")
+        result = {"error": "MCP 호출 실패"}
+    if "error" in result:
+        app.logger.error("%s 요약 실패: %s", post_id, result["error"])
+        return error("요약을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 502)
+    return jsonify(result)
 
 
 @app.post("/api/rag/ask")

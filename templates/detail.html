@@ -11,6 +11,18 @@
   <div id="tags" class="tags post-tags"></div>
   <h1 id="title" class="typo-title2"></h1>
   <div id="meta" class="meta typo-label2"></div>
+  <div class="summary">
+    <button id="summary-button" class="btn btn-ai typo-label1" type="button"><i class="icon" data-icon="sparkle"></i><span>AI 요약</span></button>
+    <div id="summary-loading" class="skeleton" role="status" aria-label="요약하는 중" hidden><span></span><span></span><span></span></div>
+    <section id="summary-result" class="summary-result" aria-live="polite" hidden>
+      <h2 class="typo-label1">AI 요약</h2>
+      <div id="summary-text" class="typo-body2"></div>
+    </section>
+    <div id="summary-error" class="summary-error" role="alert" hidden>
+      <div class="error typo-body2"></div>
+      <button class="btn btn-secondary typo-label1" type="button"><i class="icon" data-icon="refresh"></i>다시 시도</button>
+    </div>
+  </div>
   <div id="body" class="body typo-body1-reading"></div>
 
   <hr class="comment-divider">

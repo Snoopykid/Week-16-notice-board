@@ -44,12 +44,14 @@ def vector_search(query, top_k=TOP_K, max_per_post=MAX_PER_POST):
     if not query or top_k < 1 or max_per_post < 1:
         return []
 
-    collection = get_client().get_collection(COLLECTION, embedding_function=None)
-    result = collection.query(
-        query_embeddings=embed([query]),
-        n_results=top_k * OVERFETCH,
-        include=["documents", "metadatas", "distances"],
-    )
+    vectors = embed([query])
+    # 켜져 있는 MCP 서버가 Flask가 새로 저장한 글을 보려면, 검색할 때마다 열고 닫아야 한다.
+    with get_client() as client:
+        result = client.get_collection(COLLECTION, embedding_function=None).query(
+            query_embeddings=vectors,
+            n_results=top_k * OVERFETCH,
+            include=["documents", "metadatas", "distances"],
+        )
     hits = [
         {"chunk_id": chunk_id, "text": text, "distance": distance, **metadata}
         for chunk_id, text, metadata, distance in zip(

@@ -11,3 +11,5 @@ transformers==4.49.0
 sentence-transformers==3.4.1
 chromadb==1.5.9
 # chromadb 의존성 bcrypt는 소스 빌드가 안 되면: pip install --only-binary=bcrypt -r requirements.txt
+# Day 5의 langchain-mcp-adapters가 1.x를 요구한다.
+mcp>=1.30,<2
