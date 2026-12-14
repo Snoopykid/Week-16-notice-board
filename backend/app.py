@@ -6,7 +6,7 @@ from flask import Flask, g, request, send_file
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
 
-from backend import agent, agent_store, file_store, knowledge_store, rag_index, schedule_store
+from backend import agent, agent_store, file_store, knowledge_store, planning, proposal_store, rag_index, schedule_store
 from backend.db import transaction
 from backend.rag_search import goal_uuid
 from backend.validation import (
@@ -222,8 +222,17 @@ def list_messages(conversation_id):
             "SELECT count(*) AS total FROM messages WHERE conversation_id = %s", (conversation_id,),
         ).fetchone()["total"]
         items = db.execute("""
-            SELECT * FROM messages WHERE conversation_id = %s ORDER BY created_at, id LIMIT %s OFFSET %s
+            SELECT m.*, r.status, p.id AS proposal_id FROM messages m
+            LEFT JOIN agent_runs r ON r.response_message_id = m.id
+            LEFT JOIN plan_proposals p ON p.run_id = r.id
+            WHERE m.conversation_id = %s ORDER BY m.created_at, m.id LIMIT %s OFFSET %s
         """, (conversation_id, limit, offset)).fetchall()
+    for item in items:
+        if item["status"] != "limited":
+            item.pop("status")
+        for optional in ("event_draft", "proposal_id"):
+            if item[optional] is None:
+                item.pop(optional)
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
@@ -239,7 +248,8 @@ def request_type(value):
 @app.post("/api/agent/run")
 def run_agent():
     g.request_id = uuid4()
-    values = parse_json_body({**AGENT_FIELDS, "type": request_type}, *AGENT_FIELDS, "type")
+    values = parse_json_body({**AGENT_FIELDS, "type": request_type, "base_proposal_id": goal_uuid},
+                             *AGENT_FIELDS, "type")
     return agent_store.run(values, g.request_id)
 
 
@@ -248,6 +258,41 @@ def rag_ask():
     g.request_id = uuid4()
     values = parse_json_body(AGENT_FIELDS, *AGENT_FIELDS)
     return agent_store.run({**values, "type": "ask"}, g.request_id)
+
+
+def boolean(value):
+    if type(value) is not bool:
+        raise ValueError("true 또는 false를 입력해 주세요.")
+    return value
+
+
+def confirm_plan(value):
+    if value is not True:
+        raise ValueError("계획 확정을 확인해 주세요.")
+    return value
+
+
+@app.get("/api/plan-proposals/<uuid:proposal_id>")
+def get_proposal(proposal_id):
+    with transaction() as db:
+        proposal = proposal_store.get(db, proposal_id)
+        return proposal_store.public(proposal, proposal_store.current_time(db))
+
+
+@app.patch("/api/plan-proposals/<uuid:proposal_id>")
+def patch_proposal(proposal_id):
+    fields = {"goal_version": positive_version, "tasks": planning.parse_tasks, "segments": planning.parse_segments}
+    values = parse_json_body(fields, *fields)
+    with transaction(write=True) as db:
+        return proposal_store.edit(db, proposal_id, values)
+
+
+@app.post("/api/plan-proposals/<uuid:proposal_id>/commit")
+def commit_proposal(proposal_id):
+    values = parse_json_body({"goal_version": positive_version, "confirm": confirm_plan, "accept_partial": boolean},
+                             "goal_version", "confirm")
+    with transaction(write=True) as db:
+        return proposal_store.commit(db, proposal_id, values)
 
 
 @app.post("/api/goals/<uuid:goal_id>/notes")
@@ -380,6 +425,31 @@ def create_event():
 def event_detail(event_id):
     with transaction() as db:
         return schedule_store.get_event(db, event_id)
+
+
+@app.patch("/api/events/<uuid:event_id>/completion")
+def complete_event(event_id):
+    values = parse_json_body({"version": positive_version, "completed": boolean}, "version", "completed")
+    with transaction(write=True) as db:
+        event = schedule_store.get_event(db, event_id)
+        require_version(event, values["version"])
+        if event["kind"] != "task":
+            raise invalid(completed="준비 구간만 완료 체크할 수 있습니다.")
+        goal_id = event["goal_id"]
+        tasks = schedule_store.list_tasks(db, [goal_id])[goal_id]
+        goal = schedule_store.get_goal(db, goal_id)
+        completed = values["completed"]
+        if event["completed"] != completed:
+            if not completed:
+                schedule_store.check_completion_undo(tasks, event, proposal_store.current_time(db))
+            schedule_store.update(db, "events", event_id, versioned=True, completed=completed)
+            goal = schedule_store.update(db, "goals", goal_id, versioned=True)
+            tasks = schedule_store.list_tasks(db, [goal_id])[goal_id]
+        task = next(task for task in tasks if task["id"] == event["task_id"])
+        event = next(segment for segment in task["segments"] if segment["id"] == event_id)
+        return {"event": event, "task": task, "goal_version": goal["version"],
+                "completion": schedule_store.goal_summary(goal, tasks)["completion"],
+                "warnings": schedule_store.overlap_warnings(schedule_store.overlaps(db, event))}
 
 
 @app.patch("/api/events/<uuid:event_id>")

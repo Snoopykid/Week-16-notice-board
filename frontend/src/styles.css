@@ -246,3 +246,18 @@ a.btn { text-decoration: none; }
 .chat-shortcut { margin-right: auto; align-self: center; }
 .layout-goal { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
 .layout-goal .ai-panel { position: sticky; top: 16px; max-height: calc(100vh - var(--header-height) - 48px); }
+
+/* 계획 초안 검토 */
+.plan-review { border: 1px dashed var(--accent); }
+.plan-review h3 { font-size: 0.95rem; margin: 0 0 4px; }
+.plan-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.plan-minutes { flex: 0 0 180px; }
+.dep-fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.875rem; }
+.dep-fieldset legend { font-weight: 600; padding: 0 4px; }
+.plan-segments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.plan-segments li { display: flex; align-items: flex-end; gap: 8px; padding: 4px; border-radius: var(--radius); }
+.plan-segments li.is-conflict { background: var(--danger-soft); outline: 1px solid var(--danger); }
+.text-danger { color: var(--danger); }
+.plan-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.change-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; font-size: 0.875rem; }
+.change-summary ul { margin: 0; padding-left: 18px; }

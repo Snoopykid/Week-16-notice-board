@@ -44,6 +44,17 @@ cd frontend; npm run dev
 
 브라우저에서 `http://localhost:5173`을 엽니다.
 
+### 한 번에 실행 (run.py)
+
+마이그레이션·seed를 마친 뒤에는 아래 한 줄로 DB, API, 화면을 함께 띄웁니다. Ctrl+C를 누르면 API와 화면이 함께 종료되고, 셋 중 하나가 죽어도 나머지가 닫힙니다.
+
+```powershell
+.venv\Scripts\python.exe run.py                       # config.toml 사용
+.venv\Scripts\python.exe run.py --config my.toml      # 다른 설정 파일
+```
+
+`config.toml`에서 포트·호스트, Docker DB 사용 여부(`db.enabled`), 종료 시 DB 정지(`db.stop_on_exit`), Python 경로를 바꿉니다. 화면의 `/api` 프록시는 `backend` 포트를 자동으로 따라갑니다. 비밀값은 계속 `.env`에 둡니다.
+
 ### 2단계 실행 (문서 색인과 검색)
 
 로컬 `.env`에 `OPENAI_API_KEY`를 설정하고 위 명령으로 Flask를 실행합니다. 실패한 자료를 일괄 재등록하면 실행 중인 Flask 워커가 색인합니다. 한 목표로 범위를 좁히려면 `--goal-id <UUID>`를 추가합니다.
@@ -74,6 +85,32 @@ Invoke-RestMethod http://127.0.0.1:5000/api/agent/run -Method Post -ContentType 
 ```
 
 목표 요약을 확인하려면 해당 목표 ID로 대화를 만들고 `type=summarize`를 사용합니다. `type=event`는 일반 약속 초안을 반환하며, 확인한 초안은 화면에서 저장합니다.
+
+### 5단계 실행 (계획 제안과 확정)
+
+아래 PowerShell 예시는 마감과 활동 시간이 설정돼 있고 아직 작업이 없는 목표에 계획을 요청합니다. `$goalId`에 검증에 사용할 목표 UUID를 넣으세요. 첫 블록에서 제안을 조회하고 일정을 검토한 뒤, 저장할 경우에만 두 번째 블록을 실행하세요.
+
+```powershell
+$api = 'http://127.0.0.1:5000/api'
+$goalId = '<목표 UUID>'
+@{ goal_id = $goalId } | ConvertTo-Json -Compress | curl.exe --fail-with-body -sS -H 'Content-Type: application/json' --data-binary '@-' "$api/conversations" | Set-Variable reply
+$conversation = $reply | ConvertFrom-Json
+$request = @{ conversation_id = $conversation.id; type = 'plan'; message = 'Create a preparation plan for this goal.' }
+$result = $request | ConvertTo-Json -Compress | curl.exe --fail-with-body -sS -H 'Content-Type: application/json' --data-binary '@-' "$api/agent/run" | ConvertFrom-Json
+if (-not $result.proposal_id) { throw "제안을 만들지 못했습니다. $($result.message.content)" }
+$proposalUrl = "$api/plan-proposals/$($result.proposal_id)"
+$draft = curl.exe --fail-with-body -sS $proposalUrl | ConvertFrom-Json
+$draft | ConvertTo-Json -Depth 12
+```
+
+제안이 `partial`이면 `shortfalls`에서 부족한 작업과 시간을 확인하세요. 부족분을 수락하는 경우에만 다음 명령의 `accept_partial`을 `$true`로 바꾸세요.
+
+```powershell
+$commit = @{ goal_version = $draft.goal_version; confirm = $true; accept_partial = $false }
+$commit | ConvertTo-Json -Compress | curl.exe --fail-with-body -sS -H 'Content-Type: application/json' --data-binary '@-' "$proposalUrl/commit"
+```
+
+저장된 미완료 작업의 제목, 예상 시간 또는 의존성을 바꾸려면 목표에서 AI 재계획을 요청한 뒤 제안 화면에서 수정하고 확정하세요. 완료한 구간은 유지되며, 일부를 이미 완료한 작업은 예상 시간과 의존성을 유지합니다.
 
 ### 테스트
 

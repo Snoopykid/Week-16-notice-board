@@ -203,7 +203,6 @@ class PhaseThreeTests(unittest.TestCase):
         self.assert_failure(call_tool("schedule_tasks", {**request, "tasks": [task(task_id=used)]}), "VALIDATION_ERROR")
         self.assert_failure(call_tool("schedule_tasks", {**request, "goal_id": other["id"], "tasks": [first]}),
                             "INVALID_STATE")
-        self.assert_failure(call_tool("schedule_tasks", {**request, "mode": "replan", "tasks": [first]}), "INVALID_STATE")
 
     def test_list_events_ranges_scope_and_overlaps(self):
         goal = self.goal()

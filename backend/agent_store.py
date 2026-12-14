@@ -7,9 +7,9 @@ from uuid import uuid4
 import psycopg
 from psycopg.types.json import Jsonb
 
-from backend import agent, schedule_store
+from backend import agent, proposal_store, schedule_store
 from backend.db import transaction
-from backend.validation import ApiError
+from backend.validation import ApiError, invalid
 
 
 logger = logging.getLogger(__name__)
@@ -62,18 +62,31 @@ async def execute(values, request_id):
     goal_id = conversation["goal_id"]
     runner = agent.Agent(goal_id, deadline, started_at)
     request_type = values["type"]
-    if request_type == "auto":
+    base_id = values.get("base_proposal_id")
+    if request_type == "auto" and base_id is None:
         request_type = await runner.classify(values["message"])
         with transaction(deadline=deadline) as db:
             get_conversation(db, conversation_id)
-    if request_type in agent.GOAL_TYPES and goal_id is None:
+    if goal_id is None and (base_id is not None or request_type in agent.GOAL_TYPES):
         message = "목표를 선택한 뒤 다시 요청해 주세요."
         raise ApiError(422, "VALIDATION_ERROR", message, fields={"conversation_id": message})
-    if request_type in ("plan", "replan"):
-        raise ApiError(409, "INVALID_STATE", "계획 기능은 아직 지원하지 않습니다.")
-
+    base = None
+    versions = None
     with transaction(write=True, deadline=deadline) as db:
         get_conversation(db, conversation_id)
+        if base_id is not None:
+            base = proposal_store.get(db, base_id, conversation_id=conversation_id, goal_id=goal_id)
+            proposal_store.check_draft(db, base, proposal_store.current_time(db))
+            if request_type != "auto" and request_type != base["mode"]:
+                raise invalid(type="기준 초안과 같은 계획 유형을 선택해 주세요.")
+            request_type = base["mode"]
+        if request_type in agent.PLAN_TYPES:
+            goal = schedule_store.get_goal(db, goal_id)
+            if request_type == "plan" and db.execute(
+                "SELECT 1 FROM tasks WHERE goal_id = %s LIMIT 1", (goal_id,),
+            ).fetchone():
+                raise ApiError(409, "INVALID_STATE", "이미 작업이 있습니다. 재계획을 요청해 주세요.", goal_id=goal_id)
+            versions = proposal_store.base_versions(db, goal)
         history = db.execute("""
             SELECT role, left(content, 2000) AS content FROM messages
             WHERE conversation_id = %s ORDER BY created_at DESC, id DESC LIMIT 6
@@ -87,13 +100,15 @@ async def execute(values, request_id):
         )
 
     try:
-        result = await runner.run(request_type, values["message"], list(reversed(history)))
+        context = {key: base["payload"][key] for key in ("tasks", "segments")} if base else None
+        result = await runner.run(request_type, values["message"], list(reversed(history)), context)
+        proposal_id = None
         with transaction(write=True, deadline=deadline) as db:
             get_conversation(db, conversation_id)
             evidence = runner.evidence
             if evidence.source_changed(db):
                 result.update(status="limited", content="참고한 자료가 변경되었습니다. 다시 요청해 주세요.",
-                              citations=[], event_draft=None, clarification=None)
+                              citations=[], event_draft=None, clarification=None, proposal=None)
                 result["warnings"] = [
                     {"code": "SOURCE_CHANGED", "message": result["content"]},
                     *(warning for warning in result["warnings"] if warning["code"] != "INSUFFICIENT_EVIDENCE"),
@@ -102,11 +117,32 @@ async def execute(values, request_id):
                 warning = evidence.unavailable_warning(db, goal_id)
                 if warning:
                     result["warnings"].append(warning)
+            payload = result["proposal"]
+            if payload is not None:
+                now = proposal_store.current_time(db)
+                proposal_id = uuid4()
+                if base:
+                    latest = proposal_store.get(db, base_id, lock=True,
+                                                conversation_id=conversation_id, goal_id=goal_id)
+                    goal = proposal_store.check_draft(db, latest, now)
+                    if latest["payload"] != base["payload"]:
+                        raise proposal_store.stale(base_id, "BASE_CHANGED")
+                else:
+                    goal = schedule_store.get_goal(db, goal_id)
+                if (proposal_store.base_versions(db, goal) != versions
+                        or payload["goal_version"] != versions["goal_version"]):
+                    raise proposal_store.stale(base_id or proposal_id, "BASE_CHANGED")
+                proposal_store.create(db, goal_id, run["id"], request_type, payload, versions, now,
+                                      proposal_id=proposal_id)
+                if base:
+                    db.execute("UPDATE plan_proposals SET status = 'expired' WHERE id = %s", (base_id,))
             message = schedule_store.insert(
                 db, "messages", conversation_id=conversation_id, role="assistant", content=result["content"],
                 citations=Jsonb(result["citations"]), tools_used=Jsonb(runner.tools_used),
                 warnings=Jsonb(result["warnings"]),
+                event_draft=Jsonb(result["event_draft"]) if result["event_draft"] else None,
             )
+            message.pop("event_draft")
             finish_run(db, run["id"], runner, result["status"], response_message_id=message["id"])
     except Exception as error:
         if isinstance(error, (psycopg.OperationalError, psycopg.InterfaceError)):
@@ -126,7 +162,7 @@ async def execute(values, request_id):
         raise error from None
 
     return {"run_id": run["id"], "request_type": request_type, "status": result["status"], "message": message,
-            "proposal_id": None, "event_draft": result["event_draft"], "clarification": result["clarification"]}
+            "proposal_id": proposal_id, "event_draft": result["event_draft"], "clarification": result["clarification"]}
 
 
 def finish_run(db, run_id, runner, status, **fields):

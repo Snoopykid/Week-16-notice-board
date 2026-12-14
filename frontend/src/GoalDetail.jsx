@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { formatDate, formatDateTime, formatMinutes, formatTime } from './time.js';
 import ErrorMessage from './ErrorMessage.jsx';
-import AiPanel from './AiPanel.jsx';
+import AiPanel, { PLAN_PROMPT, REPLAN_PROMPT, SUMMARY_PROMPT } from './AiPanel.jsx';
+import PlanReview from './PlanReview.jsx';
+import EventDialog from './EventDialog.jsx';
+import { BASIS_LABELS, applyCompletion } from './planView.js';
 import { TagList } from './GoalList.jsx';
 import { ACCEPTED_EXTENSIONS, formatBytes, hasProcessing, uploadProblem } from './sources.js';
-
-const BASIS_LABELS = { source: '자료 근거', estimate: 'AI 추정', user: '직접 입력' };
 
 // 목표 상세 데이터(goal)는 이 화면이 소유한다.
 // 메모·파일 쓰기는 goal.version을 goal_version으로 보내고, 성공하면 상세를 다시 불러와 version을 맞춘다.
@@ -14,7 +15,13 @@ export default function GoalDetail({ goalId, onEdit, onDeleted, onBack }) {
   const [goal, setGoal] = useState(null);
   const [error, setError] = useState(null);
   const [deletePreview, setDeletePreview] = useState(null);
-  const [summaryRequest, setSummaryRequest] = useState(0);
+  const [agentRequest, setAgentRequest] = useState(null); // AI 패널로 보낼 {seq,type,text}
+  const [review, setReview] = useState(null); // 검토 중인 초안 {id, key}
+  const [reviewEditable, setReviewEditable] = useState(false);
+  const reviewRef = useRef(null);
+  const [notice, setNotice] = useState(null);
+  const [segment, setSegment] = useState(null); // 대화상자로 연 준비 구간 Event
+  const [refreshError, setRefreshError] = useState(null);
 
   const fetchGoal = useCallback(async () => {
     const next = await api(`/goals/${goalId}`);
@@ -44,6 +51,39 @@ export default function GoalDetail({ goalId, onEdit, onDeleted, onBack }) {
     return () => clearTimeout(timer);
   }, [goal, processing, fetchGoal]);
 
+  function requestAgent(type, text) {
+    setNotice(null);
+    setAgentRequest((prev) => ({ seq: (prev?.seq ?? 0) + 1, type, text }));
+  }
+
+  // 작업이 있으면 plan은 409이므로 replan으로 보낸다(계약 6절).
+  function requestPlan() {
+    if (goal.tasks.length > 0) requestAgent('replan', REPLAN_PROMPT);
+    else requestAgent('plan', PLAN_PROMPT);
+  }
+
+  function openReview(id) {
+    setNotice(null);
+    setReview((prev) => (prev?.id === id ? prev : { id, key: 0 }));
+  }
+
+  async function handleCommitted() {
+    setReview(null);
+    setNotice('계획을 확정했습니다. 준비 작업과 캘린더 일정에 반영했습니다.');
+    await loadGoal();
+  }
+
+  // R5: 준비 구간 수정·삭제·완료 뒤 목표 상세를 다시 읽는다. 실패하면 일정 저장 성공과 구분해 알리고, 자동 재전송하지 않는다.
+  async function handleSegmentSaved() {
+    setSegment(null);
+    setRefreshError(null);
+    try {
+      await fetchGoal();
+    } catch (fetchError) {
+      setRefreshError(fetchError);
+    }
+  }
+
   async function openDeletePreview() {
     setError(null);
     try {
@@ -71,13 +111,22 @@ export default function GoalDetail({ goalId, onEdit, onDeleted, onBack }) {
       <div className="page-header">
         <h1 id="goal-title">{goal.title}</h1>
         <div className="toolbar-actions">
-          <button type="button" className="btn" onClick={() => setSummaryRequest((n) => n + 1)}>AI 요약</button>
+          <button type="button" className="btn" onClick={() => requestAgent('summarize', SUMMARY_PROMPT)}>AI 요약</button>
+          <button type="button" className="btn" onClick={requestPlan}>{goal.tasks.length > 0 ? 'AI 재계획 요청' : 'AI 계획 요청'}</button>
           <button type="button" className="btn" onClick={onEdit}>수정</button>
           <button type="button" className="btn btn-danger" onClick={openDeletePreview}>삭제</button>
         </div>
       </div>
 
       <ErrorMessage error={error} onReload={loadGoal} />
+      {refreshError && (
+        <div className="alert alert-warning" role="alert">
+          <p>일정 변경은 저장했지만, 목표 상세를 다시 불러오지 못했습니다. 아래 작업 분량과 완료 집계가 오래된 값일 수 있습니다.</p>
+          <p>{refreshError.message}</p>
+          <button type="button" className="btn btn-small" onClick={() => { setRefreshError(null); loadGoal(); }}>목표 상세 다시 불러오기</button>
+        </div>
+      )}
+      {notice && <p className="text-success" role="status">{notice}</p>}
 
       <dl className="meta-list">
         <div><dt>마감</dt><dd>{formatDateTime(goal.due_at)}</dd></div>
@@ -89,13 +138,26 @@ export default function GoalDetail({ goalId, onEdit, onDeleted, onBack }) {
         </div>
       </dl>
 
+      {review && (
+        <PlanReview
+          key={`${review.id}-${review.key}`}
+          proposalId={review.id}
+          goal={goal}
+          contextRef={reviewRef}
+          onEditableChange={setReviewEditable}
+          onCommitted={handleCommitted}
+          onRequestPlan={requestPlan}
+          onClose={() => { setReview(null); setReviewEditable(false); }}
+        />
+      )}
+
       <section className="detail-section" aria-labelledby="goal-body-title">
         <h2 id="goal-body-title">본문</h2>
         {goal.body ? <p className="prose">{goal.body}</p> : <p className="muted">본문이 없습니다.</p>}
         <GoalSourceStatus goal={goal} onChanged={loadGoal} />
       </section>
 
-      <TaskSection tasks={goal.tasks} />
+      <TaskSection tasks={goal.tasks} onOpenSegment={setSegment} />
       <NoteSection goal={goal} onChanged={loadGoal} />
       <FileSection goal={goal} onChanged={loadGoal} />
 
@@ -111,17 +173,36 @@ export default function GoalDetail({ goalId, onEdit, onDeleted, onBack }) {
           }}
         />
       )}
+      {segment && (
+        <EventDialog
+          event={segment}
+          onClose={() => setSegment(null)}
+          onSaved={handleSegmentSaved}
+          onCompleted={(result) => setGoal((prev) => applyCompletion(prev, result))}
+          onConflictReload={() => { setSegment(null); loadGoal(); }}
+        />
+      )}
     </article>
-    <AiPanel goalId={goal.id} goalTitle={goal.title} summaryRequest={summaryRequest} />
+    <AiPanel
+      goalId={goal.id}
+      goalTitle={goal.title}
+      agentRequest={agentRequest}
+      reviewRef={reviewRef}
+      reviewingDraft={Boolean(review) && reviewEditable}
+      openProposalId={review?.id ?? null}
+      onProposal={openReview}
+      onReviewStale={() => setReview((prev) => prev && { ...prev, key: prev.key + 1 })}
+    />
     </div>
   );
 }
 
-function TaskSection({ tasks }) {
+function TaskSection({ tasks, onOpenSegment }) {
   return (
     <section className="detail-section" aria-labelledby="tasks-title">
       <h2 id="tasks-title">준비 작업</h2>
-      {tasks.length === 0 && <p className="muted">아직 준비 작업이 없습니다. AI 계획 기능은 이후 단계에서 연결됩니다.</p>}
+      {tasks.length === 0 && <p className="muted">아직 준비 작업이 없습니다. “AI 계획 요청”으로 초안을 받아 검토한 뒤 확정해 주세요.</p>}
+      {tasks.length > 0 && <p className="muted">작업의 제목·예상 시간·순서를 바꾸려면 “AI 재계획 요청” 후 초안에서 고쳐 확정합니다. 구간을 누르면 시간 수정·완료 체크를 할 수 있습니다.</p>}
       <ol className="task-list">
         {tasks.map((task) => (
           <li key={task.id} className={`task-item${task.is_completed ? ' is-done' : ''}`}>
@@ -138,7 +219,9 @@ function TaskSection({ tasks }) {
               <ul className="segment-list">
                 {task.segments.map((segment) => (
                   <li key={segment.id} className={segment.completed ? 'is-done' : undefined}>
-                    {formatDateTime(segment.starts_at)}–{formatTime(segment.ends_at)} {segment.completed ? '완료' : '미완료'}
+                    <button type="button" className="link-button" onClick={() => onOpenSegment(segment)}>
+                      {formatDateTime(segment.starts_at)}–{formatTime(segment.ends_at)} {segment.completed ? '완료' : '미완료'}
+                    </button>
                   </li>
                 ))}
               </ul>

@@ -68,12 +68,16 @@ class Evidence:
             document = self.document(citation, body, source["revision"])
             if document:
                 documents.append(document)
-        return {"documents": documents, "due_at": goal["due_at"],
+        return {"documents": documents, "title": goal["title"], "due_at": goal["due_at"], "tasks": goal["tasks"],
                 "files": [{"filename": file["original_name"], "status": file["status"]} for file in goal["files"]],
                 "truncated": self.remaining_text == 0}
 
     def select_citations(self, references):
-        keys = dict.fromkeys((ref["source_id"], ref["chunk_id"]) for ref in references)
+        keys = dict.fromkeys(
+            (ref["source_id"], ref["chunk_id"]) for ref in references
+            if isinstance(ref, dict) and isinstance(ref.get("source_id"), str)
+            and "chunk_id" in ref and (ref["chunk_id"] is None or isinstance(ref["chunk_id"], str))
+        )
         return [self.citations[key][0] for key in keys if key in self.citations]
 
     def source_changed(self, db):

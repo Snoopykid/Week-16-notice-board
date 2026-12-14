@@ -1,0 +1,14 @@
+# run.py가 읽는 로컬 실행 설정. 비밀값(DB 비밀번호, API 키)은 여기 말고 .env에 둔다.
+
+[db]
+enabled = true          # false면 Docker DB를 건드리지 않는다(이미 떠 있는 DB 사용)
+stop_on_exit = false    # true면 종료할 때 docker compose stop (데이터는 유지)
+
+[backend]
+host = "127.0.0.1"
+port = 5000
+python = ""             # 비우면 .venv의 Python을 쓴다
+
+[frontend]
+host = "localhost"
+port = 5173

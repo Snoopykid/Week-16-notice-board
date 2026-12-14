@@ -161,6 +161,9 @@ class PhaseFourTests(unittest.TestCase):
         self.assertIn("저장해 주세요", result["message"]["content"])
         warning, = result["message"]["warnings"]
         self.assertEqual(warning["overlaps"][0]["event_id"], appointment["id"])
+        messages = self.send("GET", f"/conversations/{conversation}/messages")["items"]
+        self.assertEqual(messages[-1]["event_draft"], result["event_draft"])
+        self.assertEqual(messages[-1]["warnings"], result["message"]["warnings"])
         clarification = {"question": "시작과 종료 시각을 알려 주세요.", "missing_fields": ["starts_at", "ends_at"]}
         with self.script(response(Call("list_events", **RANGE)), answer(clarification=clarification)):
             result = self.run_agent(conversation, "event", message="12월 14일 미팅 잡아 주세요.")
@@ -269,7 +272,7 @@ class PhaseFourTests(unittest.TestCase):
         self.assertIsNone(step["arguments"])
         self.assertEqual(step["error_code"], "VALIDATION_ERROR")
 
-    def test_m7_409_and_conversation_lists(self):
+    def test_m7_and_conversation_lists(self):
         global_id = self.conversation()
         goal, _ = self.goal()
         first = self.conversation(goal)
@@ -283,14 +286,11 @@ class PhaseFourTests(unittest.TestCase):
             for kind in ("summarize", "plan", "replan"):
                 rejected = self.run_agent(global_id, kind, 422)["error"]
                 self.assertEqual(rejected["message"], rejected["details"]["fields"]["conversation_id"])
-            self.run_agent(first, "plan", 409)
             self.run_agent(str(uuid4()), "ask", 404)
             model.assert_not_called()
         with self.script(response(type="replan")) as model:
             self.run_agent(global_id, "auto", 422)
             model.assert_called_once()
-        with self.script(response(type="plan")):
-            self.run_agent(first, "auto", 409)
         with transaction() as db:
             for table in ("messages", "agent_runs", "agent_steps", "events"):
                 self.assertEqual(db.execute(f"SELECT count(*) FROM {table}").fetchone()["count"], 0)

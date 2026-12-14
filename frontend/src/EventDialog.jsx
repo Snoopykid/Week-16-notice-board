@@ -5,7 +5,8 @@ import ErrorMessage from './ErrorMessage.jsx';
 
 // event가 있으면 조회·수정·삭제, 없으면 startsAt/endsAt(wall Date)로 새 일반 약속을 등록한다.
 // 폼 입력값은 이 대화상자가 소유하고, 저장 결과(warnings)만 부모에게 넘긴다.
-export default function EventDialog({ event, startsAt, endsAt, onClose, onSaved, onConflictReload }) {
+// onCompleted: 완료 체크 응답 {event,task,goal_version,completion,warnings}을 받아 목표 상세를 갱신한다(계약 4절).
+export default function EventDialog({ event, startsAt, endsAt, onClose, onSaved, onCompleted, onConflictReload }) {
   const dialogRef = useRef(null);
   const isNew = !event;
   const isTask = event?.kind === 'task';
@@ -17,6 +18,7 @@ export default function EventDialog({ event, startsAt, endsAt, onClose, onSaved,
   const [version, setVersion] = useState(event?.version);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [progress, setProgress] = useState(null); // 완료 체크 응답의 목표 집계
   // 완료 표시는 즉시 저장되므로, 닫을 때 캘린더가 다시 불러오도록 결과 경고를 기억해 둔다.
   const completionWarningsRef = useRef(null);
 
@@ -73,7 +75,9 @@ export default function EventDialog({ event, startsAt, endsAt, onClose, onSaved,
       });
       setCompleted(result.event.completed);
       setVersion(result.event.version);
+      setProgress(result.completion);
       completionWarningsRef.current = result.warnings ?? [];
+      onCompleted?.(result);
     });
   }
 
@@ -91,6 +95,9 @@ export default function EventDialog({ event, startsAt, endsAt, onClose, onSaved,
               <input type="checkbox" checked={completed} onChange={handleCompletionChange} disabled={busy} />
               이 준비 구간을 완료했습니다
             </label>
+            <p className="muted" aria-live="polite">
+              {progress && `목표 진행: 작업 ${progress.completed_tasks} / ${progress.total_tasks} · 준비 구간 ${progress.completed_segments} / ${progress.total_segments}`}
+            </p>
           </div>
         )}
 

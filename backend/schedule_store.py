@@ -116,6 +116,10 @@ def get_setting(db, goal_id=None):
     return db.execute("SELECT * FROM availability_settings WHERE goal_id = %s", (goal_id,)).fetchone()
 
 
+def effective_setting(db, goal_id):
+    return get_setting(db, goal_id) or get_setting(db)
+
+
 def get_windows(db, setting):
     rows = db.execute("""
         SELECT weekday, start_minute, end_minute FROM availability_windows
@@ -125,9 +129,8 @@ def get_windows(db, setting):
 
 
 def effective_windows(db, goal_id):
-    setting = get_setting(db, goal_id)
-    inherited = setting is None
-    return get_windows(db, get_setting(db) if inherited else setting), inherited
+    setting = effective_setting(db, goal_id)
+    return get_windows(db, setting), setting["goal_id"] is None
 
 
 def time_label(minute):
@@ -221,6 +224,30 @@ def overlap_warnings(conflicts):
         "message": "일정을 저장했지만 다른 일정과 겹칩니다. 기존 일정은 이동하지 않았습니다.",
         "overlaps": conflicts,
     }]
+
+
+def check_completion_undo(tasks, event, now):
+    task = next(task for task in tasks if task["id"] == event["task_id"])
+    affected_tasks = []
+    affected_events = []
+    for successor in tasks:
+        if task["id"] not in successor["depends_on"]:
+            continue
+        for segment in successor["segments"]:
+            if segment["completed"]:
+                continue
+            start = segment["starts_at"]
+            covered = task["completed_minutes"] + sum(
+                duration(candidate) for candidate in task["segments"]
+                if not candidate["completed"] and now < candidate["ends_at"] <= start
+            )
+            lost = duration(event) if not now < event["ends_at"] <= start else 0
+            if covered - lost < task["estimated_minutes"] <= covered:
+                affected_tasks.append(successor["id"])
+                affected_events.append(segment["id"])
+    if affected_events:
+        raise ApiError(409, "DEPENDENCY_CONFLICT", "완료를 취소하면 후행 작업의 배치가 깨집니다. 재계획해 주세요.",
+                       task_ids=list(dict.fromkeys(affected_tasks)), event_ids=affected_events)
 
 
 def check_task_move(db, event, conflicts):

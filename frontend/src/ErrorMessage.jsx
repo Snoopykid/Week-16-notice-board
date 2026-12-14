@@ -1,3 +1,5 @@
+import { errorGuide } from './planView.js';
+
 // 서버 message에 덧붙이는 자료 관련 안내(계약 1절·10.1).
 const CODE_HINTS = {
   FILE_TOO_LARGE: '파일은 10 MiB 이하만 올릴 수 있습니다.',
@@ -19,7 +21,7 @@ export default function ErrorMessage({ error, onReload }) {
   if (!error) return null;
   const fields = error.details?.fields ?? {};
   const isConflict = error.code === 'VERSION_CONFLICT';
-  const hint = CODE_HINTS[error.code];
+  const hint = errorGuide(error) ?? CODE_HINTS[error.code];
 
   return (
     <div className="alert alert-error" role="alert">
