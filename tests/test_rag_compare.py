@@ -718,3 +718,147 @@ def test_compare_page_dedups_evidence_and_shows_notice(app):
             page.get_by_role('button', name='비교').click()
             expect(page.get_by_text('NOTICE-FIXTURE')).to_be_visible()
             expect(page.locator('#compare-cells article')).to_have_count(0)
+
+
+EMPTY_ANSWER = '모델이 빈 답을 돌려줬습니다'
+TIMEOUT = 'timeout'
+MISSING_POST = 'missing_post'
+
+
+def reply(answer, insufficient):
+    return completion(json.dumps({'answer': answer, 'source_ids': [], 'insufficient_evidence': insufficient}))
+
+
+def respond_only(target, answer, insufficient):
+    """target 칸만 answer·insufficient로, 나머지 칸은 정상 답(insufficient_evidence false)으로 응답한다."""
+    def respond(provider, rag_cell, kwargs):
+        if (provider, rag_cell) == target:
+            return reply(answer, insufficient)
+        return reply(f'{provider} answer', False)
+    return respond
+
+
+def assert_cell_rule(cell, answer, insufficient):
+    assert_ok(cell)
+    assert cell['answer'] == answer
+    assert cell['insufficient_evidence'] is insufficient
+
+
+# (칸, 모델의 insufficient_evidence, 모델의 answer, 기대 answer, 기대 insufficient_evidence)
+EMPTY_RULES = [
+    pytest.param(('gemini', True), True, '', rag.INSUFFICIENT_ANSWER, True, id='rag-flagged-empty'),
+    pytest.param(('gemini', True), True, '  \n ', rag.INSUFFICIENT_ANSWER, True, id='rag-flagged-blank'),
+    pytest.param(('gpt', True), True, '  부분 답  ', '부분 답', True, id='rag-flagged-with-answer'),
+    pytest.param(('gemini', True), False, '', rag.INSUFFICIENT_ANSWER, False, id='rag-unflagged-empty'),
+    pytest.param(('gpt', True), False, ' ', rag.INSUFFICIENT_ANSWER, False, id='rag-unflagged-blank'),
+    pytest.param(('gemini', False), True, '', EMPTY_ANSWER, False, id='solo-flagged-empty'),
+    pytest.param(('gpt', False), False, ' ', EMPTY_ANSWER, False, id='solo-unflagged-blank'),
+]
+
+
+@pytest.mark.parametrize('target, flagged, answer, expected, expected_flag', [
+    *EMPTY_RULES,
+    pytest.param(('gemini', True), None, TIMEOUT, None, False, id='failed-cell'),
+    pytest.param(('gpt', True), None, MISSING_POST, None, False, id='missing-post-rag-cell'),
+])
+def test_insufficient_and_empty_answers_stay_ok_cells(app, models, target, flagged, answer, expected, expected_flag):
+    # 회귀: A* 질문에서 Gemini+RAG 칸이 빈 채로 보였다. 빈 답·근거 부족은 실패 칸이 아니라 안내 문구가 있는 성공 칸이다.
+    if answer == MISSING_POST:
+        numbered_posts(app)
+        models.tool = ('summarize_thread', {'post_id': '99', 'scope': 'full'})
+        response = compare(app, '99번 게시글 요약해줘')
+    else:
+        add_post(app, models)
+        if answer == TIMEOUT:
+            def respond(provider, rag_cell, kwargs):
+                if (provider, rag_cell) == target:
+                    raise APITimeoutError(request=httpx.Request('POST', GEMINI_URL))
+                return reply(f'{provider} answer', False)
+            models.respond = respond
+        else:
+            models.respond = respond_only(target, answer, flagged)
+        response = compare(app)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    result = cells(response.json)
+    for cell in result.values():
+        assert 'insufficient_evidence' in cell
+    cell = result.pop(target)
+    if answer == TIMEOUT:
+        assert_failed(cell, 'model_timeout')
+        assert cell['insufficient_evidence'] is False
+    elif answer == MISSING_POST:
+        assert_ok(cell)
+        assert '99번 게시글이 없습니다' in cell['answer'] and cell['insufficient_evidence'] is False
+    else:
+        assert_cell_rule(cell, expected, expected_flag)
+    for (model, _), other in result.items():
+        if answer == MISSING_POST and other['rag']:
+            assert '99번 게시글이 없습니다' in other['answer'] and other['insufficient_evidence'] is False
+        else:
+            assert_cell_rule(other, f'{model} answer', False)
+
+
+@pytest.mark.parametrize('target, flagged, answer, expected, expected_flag', EMPTY_RULES)
+def test_retry_applies_insufficient_and_empty_rules(app, models, post, target, flagged, answer, expected, expected_flag):
+    model, rag_cell = target
+    evidence = first_evidence(app) if rag_cell else []
+    models.calls.clear()
+    models.respond = respond_only(target, answer, flagged)
+    response = retry(app, model, rag_cell, evidence)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert set(response.json) == {'cell'}
+    assert [(provider, flag) for provider, flag, _ in models.calls] == [target]
+    assert_cell_rule(response.json['cell'], expected, expected_flag)
+
+
+def test_compare_page_marks_insufficient_evidence(app):
+    from playwright.sync_api import Error, expect, sync_playwright
+
+    client = app.test_client()
+
+    def cell(model, use_rag, answer, insufficient):
+        return {'model': model, 'model_name': f'test-{model}', 'rag': use_rag, 'status': 'ok', 'answer': answer,
+                'sources': [], 'error': None, 'insufficient_evidence': insufficient}
+
+    body = {'intent': 'semantic_search', 'notice': None, 'evidence': [],
+            'cells': [cell('gpt', True, rag.INSUFFICIENT_ANSWER, True), cell('gpt', False, 'GPT-SOLO-ANSWER', False),
+                      cell('gemini', True, 'GEMINI-PARTIAL-ANSWER', True), cell('gemini', False, EMPTY_ANSWER, False)]}
+
+    def bridge(route):
+        path = urlsplit(route.request.url).path
+        if path == '/api/rag/compare':
+            route.fulfill(json=body)
+        else:
+            response = client.get(path)
+            route.fulfill(status=response.status_code, content_type=response.content_type, body=response.data)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(channel='chrome')
+        except Error as error:
+            if 'distribution' in str(error) and 'not found' in str(error):
+                pytest.skip('Chrome is required for the isolated browser regression')
+            raise
+        with browser:
+            page = browser.new_page(viewport={'width': 360, 'height': 640})
+            page.route('http://board.test/**', bridge)
+            page.goto('http://board.test/rag/compare')
+            page.get_by_label('질문').fill('A* 알고리즘 설명해줘')
+            page.get_by_role('button', name='비교').click()
+            panels = page.locator('#compare-cells article')
+            expect(panels).to_have_count(4)
+
+            def panel(heading):
+                return panels.filter(has=page.get_by_role('heading', name=heading, exact=True))
+
+            for heading, answer, marked in [('GPT + RAG', rag.INSUFFICIENT_ANSWER, True),
+                                            ('GPT 단독', 'GPT-SOLO-ANSWER', False),
+                                            ('Gemini + RAG', 'GEMINI-PARTIAL-ANSWER', True),
+                                            ('Gemini 단독', EMPTY_ANSWER, False)]:
+                expect(panel(heading).get_by_text(answer)).to_be_visible()
+                marks = panel(heading).get_by_text('근거 부족')
+                if marked:
+                    expect(marks.first).to_be_visible()
+                else:
+                    expect(marks).to_have_count(0)
+                expect(panel(heading).get_by_role('button', name='다시 시도')).to_have_count(0)
