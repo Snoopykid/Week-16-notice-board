@@ -219,6 +219,56 @@ board_mcp.create_server(Board()).run()
     assert request(client, '근거 없는 질문')['answer'] == rag.INSUFFICIENT_ANSWER
 
 
+@pytest.mark.parametrize('message, selected, intent, mcp_tools, steps_expected', [
+    pytest.param('LLM이 뭐야?', ('semantic_search', {}), 'question', [], ['semantic_search'], id='semantic'),
+    pytest.param('BFS 글 찾아줘', ('search_posts', {'keyword': 'BFS', 'tag': '', 'date_from': None, 'date_to': None}),
+                 'question', ['search_posts'], ['search_posts'], id='search'),
+    pytest.param('7번 글 요약해줘', ('summarize_thread', {'post_id': '7', 'scope': 'full'}),
+                 'summary', ['summarize_thread'], ['summarize_thread'], id='summary-chat'),
+    pytest.param(None, None, 'summary', ['summarize_thread'], ['summarize_thread'], id='summary-mode'),
+    pytest.param('\n'.join(DRAFT.values()), ('suggest_tags', DRAFT), 'writing', ['suggest_tags'], ['suggest_tags'],
+                 id='writing'),
+    pytest.param('\n'.join(DRAFT.values()), ('check_duplicate', DRAFT), 'duplicate', ['get_post'] * 3,
+                 ['semantic_search', 'get_post', 'get_post', 'get_post'], id='duplicate'),
+])
+def test_chat_tools_and_run_record_are_unchanged(board, monkeypatch, message, selected, intent, mcp_tools,
+                                                 steps_expected):
+    # RAG 비교가 근거 수집을 chat_agent에서 꺼내 재사용해도 AI 도우미의 도구 경로와 실행 기록은 그대로여야 한다.
+    client, mcp, logs, steps = board
+    calls = []
+    replies = {'summarize_thread': {'source': {'post_id': '7', 'title': 'BFS'}, 'scope': 'full', 'comment_count': 0},
+               'search_posts': {'posts': [{'id': '7', 'title': 'BFS'}]}, 'suggest_tags': {'tags': ['BFS']}}
+
+    def mcp_call(name, args, _deadline):
+        calls.append(name)
+        assert args['run_id']
+        return replies.get(name) or {'post': {'id': args['post_id'], 'title': 'BFS', 'body': 'x'}, 'comments': []}
+
+    monkeypatch.setattr(mcp, 'call', mcp_call)
+    monkeypatch.setattr(chat_agent, 'select_tool', lambda _: selected)
+    monkeypatch.setattr(chat_agent, 'generate_json', lambda _prompt, _data, response_model: (
+        {'title': 'T'} if response_model is chat_agent.SuggestedTitle
+        else {'duplicate': 'low', 'reason': 'r', 'post_id': None}))
+    monkeypatch.setattr(rag, 'generate_json', lambda *_a, **_k: {
+        'answer': 'A', 'source_ids': ['7'], 'insufficient_evidence': False})
+
+    if message is None:
+        response = client.post('/api/agent/run', json={'mode': 'summary', 'post_id': '7'})
+        assert response.status_code == 200
+        result = response.json
+    else:
+        result = request(client, message)
+
+    assert result['status'] == 'ok' and result['intent'] == intent
+    assert calls == mcp_tools
+    assert [step['tool'] for step in steps] == steps_expected
+    assert all(step['run_id'] == result['run_id'] for step in steps)
+    assert len(logs) == 1
+    assert {key: logs[0][key] for key in ('_id', 'mode', 'intent', 'status', 'tool_count', 'failure_codes')} == {
+        '_id': result['run_id'], 'mode': 'summary' if message is None else 'chat', 'intent': intent,
+        'status': 'ok', 'tool_count': len(steps_expected), 'failure_codes': []}
+
+
 def test_attempt_budget_and_retry_classification(board, monkeypatch):
     client, mcp, logs, steps = board
     calls = []

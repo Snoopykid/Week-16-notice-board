@@ -2,16 +2,19 @@ import json
 import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+from urllib.parse import urlsplit
 
 import httpx
-from openai import APITimeoutError
+from openai import APITimeoutError, OpenAIError
 from pydantic import BaseModel
 import pytest
 
+import chat_agent
 import llm
 import rag
 from board_db import BoardDB
 from llm import ModelError
+from seed import seed_database
 from test_board import app
 
 
@@ -22,6 +25,12 @@ QUESTION = 'BFS에서 큐에 넣을 때 방문 체크를 하는 이유는?'
 CELLS = {('gpt', True), ('gpt', False), ('gemini', True), ('gemini', False)}
 SETTINGS = {'OPENAI_API_KEY': 'gpt-secret', 'OPENAI_CHAT_MODEL': 'test-gpt',
             'GEMINI_API_KEY': 'gemini-secret', 'GEMINI_CHAT_MODEL': 'test-gemini'}
+DRAFT = {'title': 'BFS 방문 체크 질문', 'body': '큐에 넣을 때 방문 표시를 해야 하나요?'}
+# 명세 3절은 intent를 "선택된 요청 종류"로만 정한다. 도구 이름과 AI 도우미의 intent 값을 모두 받는다.
+INTENTS = {'semantic_search': {'semantic_search', 'question'}, 'search_posts': {'search_posts', 'question'},
+           'summarize_thread': {'summarize_thread', 'summary'}, 'suggest_tags': {'suggest_tags', 'writing'},
+           'check_duplicate': {'check_duplicate', 'duplicate'}, 'clarify': {'clarify', None}}
+LOG_COLLECTIONS = {'agent_runs', 'agent_tool_calls', 'mcp_tool_calls'}
 
 
 class Answer(BaseModel):
@@ -76,16 +85,41 @@ def providers(monkeypatch):
 
 @pytest.fixture
 def models(app, providers, monkeypatch):
+    """임베딩·검색·도구 선택 모의. 도구 선택은 실제 chat_agent.select_tool을 타고 LangChain 모델만 바꾼다."""
+    providers.embedded, providers.retrieved, providers.selections = [], [], []
+    providers.tool, providers.selection_error = ('semantic_search', {}), None
+
     def embed(texts, **kwargs):
+        providers.embedded.extend(texts)
         providers.queries.extend(text for text in texts if text == QUESTION)
         return [vector() for _ in texts]
 
+    original_retrieve = rag.RAG.retrieve
+
+    def retrieve(self, text, k=4):
+        providers.retrieved.append(text)
+        return original_retrieve(self, text, k)
+
+    def invoke(messages):
+        providers.selections.append(messages)
+        if providers.selection_error:
+            raise providers.selection_error
+        name, args = providers.tool
+        return SimpleNamespace(tool_calls=[{'name': name, 'args': args}] if name else [])
+
+    selector = SimpleNamespace(bind_tools=lambda *_a, **_k: SimpleNamespace(invoke=invoke))
     monkeypatch.setattr(rag, 'embed', embed)
+    monkeypatch.setattr(rag.RAG, 'retrieve', retrieve)
+    monkeypatch.setattr(chat_agent, 'ChatOpenAI', lambda **_: selector)
     return providers
 
 
+def board(app):
+    return BoardDB(app.extensions['board_db'])
+
+
 def add_post(app, models, body=f'{MARKER} 큐에 넣을 때 방문 표시를 해야 중복 삽입을 막는다.'):
-    created = BoardDB(app.extensions['board_db']).create_post('BFS 방문 체크', body, [])
+    created = board(app).create_post('BFS 방문 체크', body, [])
     models.ids.append(created['id'])
     return created
 
@@ -93,6 +127,19 @@ def add_post(app, models, body=f'{MARKER} 큐에 넣을 때 방문 표시를 해
 @pytest.fixture
 def post(app, models):
     return add_post(app, models)
+
+
+def numbered_posts(app):
+    """실제 시드 32개 글을 넣고 7번 글만 표식 본문·댓글로 바꾼다. 나머지 글은 의미 검색이면 잡힐 수 있는 글이다."""
+    db = app.extensions['board_db']
+    seed_database(db)
+    seeded = db.posts.find_one({'_id': '7'})
+    board(app).update_post('7', seeded['title'], f'{MARKER} TARGET-BODY', seeded['tags'])
+    board(app).add_comment('7', f'{MARKER} TARGET-COMMENT')
+    target = db.posts.find_one({'_id': '7'})
+    others = [post['body'][:30] for post in db.posts.find({'_id': {'$ne': '7'}})]
+    assert len(others) == 31
+    return {'id': '7', 'title': target['title'], 'revision': target['revision'], 'others': others}
 
 
 def compare(app, question=QUESTION):
@@ -130,6 +177,20 @@ def assert_failed(cell, code=None):
 
 def assert_untouched(models):
     assert models.calls == [] and models.factory_calls == [] and models.queries == []
+    assert models.selections == [] and models.retrieved == [] and models.embedded == []
+
+
+def assert_no_cells(body):
+    assert body.get('cells', []) == []
+
+
+def assert_whole_post_evidence(body, target, scope):
+    assert body['evidence'] == [{'post_id': target['id'], 'revision': target['revision'], 'chunk_no': None,
+                                 'scope': scope, 'title': target['title']}]
+
+
+def mcp_tools(app):
+    return [(call['tool'], call['post_id']) for call in app.extensions['board_db'].mcp_tool_calls.find()]
 
 
 @pytest.mark.parametrize('provider, url, key, model', [
@@ -162,15 +223,17 @@ def test_compare_page_and_board_button(app):
     page = client.get('/rag/compare')
     assert page.status_code == 200
     assert page.mimetype == 'text/html'
-    board = client.get('/').get_data(as_text=True)
-    assert '/rag/compare' in board and 'RAG 비교' in board
+    board_page = client.get('/').get_data(as_text=True)
+    assert '/rag/compare' in board_page and 'RAG 비교' in board_page
 
 
 def test_four_cells_share_one_search(app, models, post):
     response = compare(app)
     assert response.status_code == 200, response.get_data(as_text=True)
-    assert response.json['evidence'] == [{'post_id': post['id'], 'chunk_no': 0,
-                                          'revision': post['revision'], 'title': post['title']}]
+    assert response.json['intent'] in INTENTS['semantic_search'] and response.json['notice'] is None
+    assert response.json['evidence'] == [{'post_id': post['id'], 'revision': post['revision'], 'chunk_no': 0,
+                                          'scope': 'full', 'title': post['title']}]
+    assert len(models.selections) == 1 and models.retrieved == [QUESTION]
     assert models.queries == [QUESTION]
     assert sorted((provider, rag_cell) for provider, rag_cell, _ in models.calls) == sorted(CELLS)
 
@@ -179,6 +242,129 @@ def test_four_cells_share_one_search(app, models, post):
         assert cell['model_name'] == f'test-{model}'
         assert cell['answer'] == f'{model} answer'
         assert [source['post_id'] for source in cell['sources']] == ([post['id']] if rag_cell else [])
+
+
+@pytest.mark.parametrize('question', ['7번 게시글 요약해줘', 'http://127.0.0.1:5000/#post/7 요약해줘'])
+def test_numbered_post_uses_only_that_post(app, models, question):
+    # 회귀: "7번 게시글 요약해줘"에 다른 글의 조각 4개가 근거로 잡혔다. 번호·링크가 있으면 의미 검색을 하지 않는다.
+    target = numbered_posts(app)
+    assert target['id'] == '7'
+    models.tool = ('summarize_thread', {'post_id': '7', 'scope': 'full'})
+    response = compare(app, question)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert response.json['intent'] in INTENTS['summarize_thread'] and response.json['notice'] is None
+    assert_whole_post_evidence(response.json, target, 'full')
+    assert models.retrieved == [] and models.embedded == []
+    assert sorted((provider, rag_cell) for provider, rag_cell, _ in models.calls) == sorted(CELLS)
+    for provider, rag_cell, kwargs in models.calls:
+        text = message_text(kwargs)
+        assert not any(other in text for other in target['others'])
+        if rag_cell:
+            assert 'TARGET-BODY' in text and 'TARGET-COMMENT' in text
+    for (model, rag_cell), cell in cells(response.json).items():
+        assert_ok(cell)
+        assert [source['post_id'] for source in cell['sources']] == (['7'] if rag_cell else [])
+    assert mcp_tools(app) == [('get_post', '7')]
+
+
+def test_comment_summary_uses_comments_only(app, models):
+    target = numbered_posts(app)
+    response = compare(app, '7번 글 댓글만 요약해줘')
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert models.selections == []  # 번호가 붙은 댓글 요약은 AI 도우미처럼 규칙으로 고른다.
+    assert response.json['intent'] in INTENTS['summarize_thread']
+    assert_whole_post_evidence(response.json, target, 'comments')
+    assert models.retrieved == [] and models.embedded == []
+    rag_inputs = [message_text(kwargs) for _, rag_cell, kwargs in models.calls if rag_cell]
+    assert len(rag_inputs) == 2
+    for text in rag_inputs:
+        assert 'TARGET-COMMENT' in text and 'TARGET-BODY' not in text
+    assert mcp_tools(app) == [('get_post', '7')]
+
+
+def test_missing_post_number_skips_rag_cells(app, models):
+    numbered_posts(app)
+    models.tool = ('summarize_thread', {'post_id': '99', 'scope': 'full'})
+    response = compare(app, '99번 게시글 요약해줘')
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert response.json['evidence'] == []
+    assert '99번 게시글이 없습니다' in response.json['notice']
+    assert models.retrieved == [] and models.embedded == []
+    assert sorted((provider, rag_cell) for provider, rag_cell, _ in models.calls) == [
+        ('gemini', False), ('gpt', False)]
+    for (model, rag_cell), cell in cells(response.json).items():
+        assert_ok(cell)
+        assert cell['sources'] == []
+        if rag_cell:
+            assert '99번 게시글이 없습니다' in cell['answer']
+        else:
+            assert cell['answer'] == f'{model} answer'
+
+
+@pytest.mark.parametrize('question, tool, notice', [
+    pytest.param('오늘 날씨 알려줘', ('clarify', {'missing': 'intent'}),
+                 '게시판 질문, 중복 확인, 글쓰기 도움, 댓글 요약 중 필요한 요청을 알려 주세요.', id='intent'),
+    pytest.param('그 글 요약해줘', ('clarify', {'missing': 'post'}), chat_agent.POST_PROMPT, id='post'),
+    pytest.param('제목 추천해줘', ('clarify', {'missing': 'draft'}), chat_agent.DRAFT_PROMPT, id='draft'),
+    pytest.param('7번 글 요약해줘', ('summarize_thread', {'post_id': '8', 'scope': 'full'}),
+                 chat_agent.POST_PROMPT, id='post-id-not-in-message'),
+    pytest.param('태그 추천해줘', ('suggest_tags', DRAFT), chat_agent.DRAFT_PROMPT, id='draft-not-in-message'),
+])
+def test_clarify_calls_no_cell(app, models, post, question, tool, notice):
+    models.tool = tool
+    response = compare(app, question)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert response.json['notice'] == notice
+    assert response.json['evidence'] == []
+    assert_no_cells(response.json)
+    assert models.calls == [] and models.factory_calls == []
+    assert models.retrieved == [] and models.embedded == []
+    assert mcp_tools(app) == []
+
+
+@pytest.mark.parametrize('failure', ['api_error', 'no_tool', 'unknown_tool'])
+def test_tool_selection_failure_returns_503(app, models, post, failure):
+    if failure == 'api_error':
+        models.selection_error = OpenAIError('selection failed')
+    else:
+        models.tool = (None, {}) if failure == 'no_tool' else ('delete_posts', {})
+    response = compare(app)
+    assert response.status_code == 503, response.get_data(as_text=True)
+    assert response.json['error']['code']
+    assert len(models.selections) == 1
+    assert models.calls == [] and models.retrieved == [] and models.embedded == []
+    assert mcp_tools(app) == []
+
+
+def test_search_posts_evidence_is_up_to_ten_posts(app, models):
+    for number in range(11):
+        board(app).create_post(f'{MARKER} KW-SEARCH {number}', f'검색 대상 본문 {number}', [])
+    models.tool = ('search_posts', {'keyword': 'KW-SEARCH', 'tag': '', 'date_from': None, 'date_to': None})
+    response = compare(app, 'KW-SEARCH 글 찾아줘')
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert response.json['intent'] in INTENTS['search_posts']
+    evidence = response.json['evidence']
+    assert len(evidence) == 10 and len({item['post_id'] for item in evidence}) == 10
+    assert all(item['chunk_no'] is None and item['scope'] == 'full' for item in evidence)
+    assert models.retrieved == [] and models.embedded == []
+    assert len(models.calls) == 4
+    assert [name for name, _ in mcp_tools(app)] == ['search_posts']
+
+
+@pytest.mark.parametrize('name', ['suggest_tags', 'check_duplicate'])
+def test_draft_request_evidence_is_up_to_three_posts(app, models, name):
+    for number in range(5):
+        add_post(app, models, f'{MARKER} 초안과 비슷한 글 {number}')
+    models.tool = (name, DRAFT)
+    response = compare(app, f"{DRAFT['title']}\n{DRAFT['body']}")
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert response.json['intent'] in INTENTS[name]
+    assert models.retrieved == [f"{DRAFT['title']}\n{DRAFT['body']}"]
+    evidence = response.json['evidence']
+    assert len(evidence) == 3 and len({item['post_id'] for item in evidence}) == 3
+    assert all(item['chunk_no'] is None and item['scope'] == 'full' for item in evidence)
+    assert sorted(mcp_tools(app)) == sorted(('get_post', item['post_id']) for item in evidence)
+    assert sorted((provider, rag_cell) for provider, rag_cell, _ in models.calls) == sorted(CELLS)
 
 
 def test_models_share_instructions_and_settings(app, models, post):
@@ -211,10 +397,35 @@ def test_cells_are_called_concurrently(app, models, post):
 
 def test_results_are_not_stored(app, models, post):
     db = app.extensions['board_db']
-    before = {name: db[name].count_documents({}) for name in db.list_collection_names()}
+
+    def counts():
+        return {name: db[name].count_documents({}) for name in db.list_collection_names()}
+
+    before = counts()
     assert compare(app).status_code == 200
-    after = {name: db[name].count_documents({}) for name in db.list_collection_names()}
-    assert after == before
+    after = counts()
+    assert {k: v for k, v in after.items() if k not in LOG_COLLECTIONS} == {
+        k: v for k, v in before.items() if k not in LOG_COLLECTIONS}
+    assert after.get('agent_runs', 0) == before.get('agent_runs', 0) + 1
+    logged = repr([list(db[name].find()) for name in LOG_COLLECTIONS])
+    assert 'gpt answer' not in logged and 'gemini answer' not in logged and QUESTION not in logged
+
+
+def test_compare_run_is_logged(app, models):
+    numbered_posts(app)
+    models.tool = ('summarize_thread', {'post_id': '7', 'scope': 'full'})
+    assert compare(app, '7번 게시글 요약해줘').status_code == 200
+    db = app.extensions['board_db']
+    runs = list(db.agent_runs.find())
+    assert len(runs) == 1
+    run = runs[0]
+    assert run['mode'] == 'compare' and run['intent'] in INTENTS['summarize_thread'] and run['status'] == 'ok'
+    calls = list(db.mcp_tool_calls.find())
+    assert [(call['run_id'], call['tool'], call['post_id']) for call in calls] == [(run['_id'], 'get_post', '7')]
+    assert all(step['run_id'] == run['_id'] for step in db.agent_tool_calls.find())
+    assert run['tool_count'] == db.agent_tool_calls.count_documents({'run_id': run['_id']})
+    page = app.test_client().get(f"/logs?run={run['_id']}").get_data(as_text=True)
+    assert 'compare' in page and 'get_post' in page
 
 
 def test_no_evidence_still_calls_every_cell(app, models):
@@ -242,14 +453,24 @@ def test_longest_question_is_accepted(app, models):
     assert len(models.calls) == 4
 
 
-def test_search_failure_calls_no_model(app, models, post, monkeypatch):
-    def fail(texts, **kwargs):
-        raise ModelError('model_timeout', 'Timed out')
+@pytest.mark.parametrize('failure', ['embedding', 'get_post', 'search_posts'])
+def test_evidence_failure_calls_no_model(app, models, post, monkeypatch, failure):
+    if failure == 'embedding':
+        def fail(texts, **kwargs):
+            raise ModelError('model_timeout', 'Timed out')
 
-    monkeypatch.setattr(rag, 'embed', fail)
-    response = compare(app)
-    assert response.status_code == 503
-    assert response.json['error']['code'] == 'model_timeout'
+        monkeypatch.setattr(rag, 'embed', fail)
+        question = QUESTION
+    else:
+        models.tool = (('summarize_thread', {'post_id': post['id'], 'scope': 'full'}) if failure == 'get_post'
+                       else ('search_posts', {'keyword': 'BFS', 'tag': '', 'date_from': None, 'date_to': None}))
+        monkeypatch.setattr(app.extensions['board_mcp'], 'call',
+                            lambda *_args: {'error': 'database_error'})
+        question = f"{post['id']}번 게시글 요약해줘" if failure == 'get_post' else 'BFS 글 찾아줘'
+    response = compare(app, question)
+    assert 500 <= response.status_code < 600, response.get_data(as_text=True)
+    assert response.json['error']['code']
+    assert_no_cells(response.json)
     assert models.calls == []
 
 
@@ -294,12 +515,13 @@ def test_retry_uses_stored_evidence_not_browser_text(app, models, post, rag_cell
     evidence = first_evidence(app)
     models.calls.clear()
     models.queries.clear()
+    models.selections.clear()
     forged = [{**item, 'text': 'FORGED-EVIDENCE', 'title': 'FORGED-TITLE'} for item in evidence]
 
     response = retry(app, 'gemini', rag_cell, forged)
     assert response.status_code == 200, response.get_data(as_text=True)
     assert set(response.json) == {'cell'}
-    assert models.queries == []
+    assert models.queries == [] and models.selections == []
     assert [(provider, flag) for provider, flag, _ in models.calls] == [('gemini', rag_cell)]
     assert 'FORGED' not in message_text(models.calls[0][2])
     cell = response.json['cell']
@@ -308,15 +530,37 @@ def test_retry_uses_stored_evidence_not_browser_text(app, models, post, rag_cell
     assert [source['post_id'] for source in cell['sources']] == ([post['id']] if rag_cell else [])
 
 
+@pytest.mark.parametrize('scope', ['full', 'comments'])
+def test_retry_reads_whole_post_evidence(app, models, scope):
+    created = add_post(app, models, f"BODY-ONLY-TEXT {MARKER if scope == 'full' else ''}")
+    board(app).add_comment(created['id'], f'{MARKER} COMMENT-TEXT')
+    revision = app.extensions['board_db'].posts.find_one({'_id': created['id']})['revision']
+    evidence = [{'post_id': created['id'], 'revision': revision, 'chunk_no': None, 'scope': scope,
+                 'text': 'FORGED-EVIDENCE'}]
+
+    response = retry(app, 'gpt', True, evidence)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert [(provider, flag) for provider, flag, _ in models.calls] == [('gpt', True)]
+    text = message_text(models.calls[0][2])
+    assert 'COMMENT-TEXT' in text and 'FORGED' not in text
+    assert ('BODY-ONLY-TEXT' in text) == (scope == 'full')
+    assert models.retrieved == [] and models.embedded == [] and models.selections == []
+    assert_ok(response.json['cell'])
+    assert [source['post_id'] for source in response.json['cell']['sources']] == [created['id']]
+
+
+@pytest.mark.parametrize('kind', ['chunk', 'post'])
 @pytest.mark.parametrize('change', ['update', 'delete', 'stale_revision'])
-def test_retry_after_evidence_change_returns_409(app, models, post, change):
-    evidence = first_evidence(app)
+def test_retry_after_evidence_change_returns_409(app, models, post, change, kind):
+    if kind == 'chunk':
+        evidence = first_evidence(app)
+    else:
+        evidence = [{'post_id': post['id'], 'revision': post['revision'], 'chunk_no': None, 'scope': 'full'}]
     models.calls.clear()
-    board = BoardDB(app.extensions['board_db'])
     if change == 'update':
-        board.update_post(post['id'], post['title'], f'{MARKER} 수정된 본문', [])
+        board(app).update_post(post['id'], post['title'], f'{MARKER} 수정된 본문', [])
     elif change == 'delete':
-        board.delete_post(post['id'])
+        board(app).delete_post(post['id'])
     else:
         evidence = [{**item, 'revision': item['revision'] + 1} for item in evidence]
 
@@ -326,8 +570,8 @@ def test_retry_after_evidence_change_returns_409(app, models, post, change):
     assert models.calls == []
 
 
-def item(post_id='1', chunk_no=0, revision=1):
-    return {'post_id': post_id, 'chunk_no': chunk_no, 'revision': revision}
+def item(post_id='1', chunk_no=0, revision=1, scope='full'):
+    return {'post_id': post_id, 'revision': revision, 'chunk_no': chunk_no, 'scope': scope}
 
 
 def without(key):
@@ -345,7 +589,7 @@ def without(key):
     pytest.param('gpt', True, None, id='evidence-none'),
     pytest.param('gpt', True, {}, id='evidence-object'),
     pytest.param('gpt', True, '1', id='evidence-string'),
-    pytest.param('gpt', True, [item(str(n)) for n in range(1, 6)], id='evidence-5'),
+    pytest.param('gpt', True, [item(str(n)) for n in range(1, 12)], id='evidence-11'),
     pytest.param('gpt', True, ['1'], id='item-string'),
     pytest.param('gpt', True, [without('post_id')], id='post_id-missing'),
     pytest.param('gpt', True, [item('0')], id='post_id-0'),
@@ -353,7 +597,6 @@ def without(key):
     pytest.param('gpt', True, [item(1)], id='post_id-int'),
     pytest.param('gpt', True, [item('abc')], id='post_id-text'),
     pytest.param('gpt', True, [item({'$ne': ''})], id='post_id-operator'),
-    pytest.param('gpt', True, [without('chunk_no')], id='chunk_no-missing'),
     pytest.param('gpt', True, [item(chunk_no=-1)], id='chunk_no--1'),
     pytest.param('gpt', True, [item(chunk_no=128)], id='chunk_no-128'),
     pytest.param('gpt', True, [item(chunk_no='0')], id='chunk_no-string'),
@@ -364,6 +607,12 @@ def without(key):
     pytest.param('gpt', True, [item(revision='1')], id='revision-string'),
     pytest.param('gpt', True, [item(revision=1.5)], id='revision-float'),
     pytest.param('gpt', True, [item(revision=True)], id='revision-bool'),
+    pytest.param('gpt', True, [without('scope')], id='scope-missing'),
+    pytest.param('gpt', True, [item(scope=None)], id='scope-none'),
+    pytest.param('gpt', True, [item(scope='body')], id='scope-other'),
+    pytest.param('gpt', True, [item(scope='FULL')], id='scope-case'),
+    pytest.param('gpt', True, [item(chunk_no=None, scope=['full'])], id='scope-list'),
+    pytest.param('gpt', True, [item(chunk_no=0, scope='comments')], id='chunk-with-comments-scope'),
 ])
 def test_retry_rejects_invalid_input(app, models, model, rag_cell, evidence):
     response = retry(app, model, rag_cell, evidence)
@@ -372,13 +621,14 @@ def test_retry_rejects_invalid_input(app, models, model, rag_cell, evidence):
     assert_untouched(models)
 
 
-@pytest.mark.parametrize('count', [0, 4])
+@pytest.mark.parametrize('count', [0, 10])
 def test_retry_accepts_evidence_count_boundary(app, models, count):
     evidence = [item(add_post(app, models)['id']) for _ in range(count)]
     rag.RAG(app.extensions['board_db']).retrieve('색인 준비')  # 재시도는 저장된 청크를 읽으므로 먼저 색인한다.
+    models.retrieved.clear()
     response = retry(app, 'gpt', True, evidence)
     assert response.status_code == 200, response.get_data(as_text=True)
-    assert len(models.calls) == 1 and models.queries == []
+    assert len(models.calls) == 1 and models.queries == [] and models.retrieved == []
     assert_ok(response.json['cell'])
     assert sorted(source['post_id'] for source in response.json['cell']['sources']) == sorted(models.ids)
 
@@ -391,7 +641,7 @@ def test_retry_accepts_chunk_no_127_format(app, models, post):
     assert models.queries == []
 
 
-@pytest.mark.parametrize('evidence', [None, 'x', [item(str(n)) for n in range(1, 6)], [item('0', -1, 0)]])
+@pytest.mark.parametrize('evidence', [None, 'x', [item(str(n)) for n in range(1, 12)], [item('0', -1, 0)]])
 def test_retry_without_rag_ignores_evidence(app, models, evidence):
     response = retry(app, 'gemini', False, evidence)
     assert response.status_code == 200, response.get_data(as_text=True)
@@ -399,3 +649,61 @@ def test_retry_without_rag_ignores_evidence(app, models, evidence):
     assert models.queries == []
     assert_ok(response.json['cell'])
     assert response.json['cell']['sources'] == []
+
+
+def test_compare_page_dedups_evidence_and_shows_notice(app):
+    from playwright.sync_api import Error, expect, sync_playwright
+
+    client = app.test_client()
+    evidence = [{'post_id': '7', 'revision': 2, 'chunk_no': 0, 'scope': 'full', 'title': 'BFS'},
+                {'post_id': '7', 'revision': 2, 'chunk_no': 1, 'scope': 'full', 'title': 'BFS'},
+                {'post_id': '8', 'revision': 1, 'chunk_no': None, 'scope': 'comments', 'title': 'DFS'}]
+
+    def cell(model, use_rag, status='ok'):
+        return {'model': model, 'model_name': f'test-{model}', 'rag': use_rag, 'status': status,
+                'answer': None if status == 'failed' else f'{model} answer', 'sources': [],
+                'error': {'code': 'model_timeout', 'message': '시간 초과'} if status == 'failed' else None}
+
+    replies = [
+        {'intent': 'semantic_search', 'notice': None, 'evidence': evidence,
+         'cells': [cell('gpt', True, 'failed'), cell('gpt', False), cell('gemini', True), cell('gemini', False)]},
+        {'intent': 'clarify', 'notice': 'NOTICE-FIXTURE', 'evidence': [], 'cells': []},
+    ]
+    retries = []
+
+    def bridge(route):
+        path = urlsplit(route.request.url).path
+        if path == '/api/rag/compare':
+            route.fulfill(json=replies.pop(0))
+        elif path == '/api/rag/compare/cell':
+            retries.append(route.request.post_data_json)
+            route.fulfill(json={'cell': cell('gpt', True)})
+        else:
+            response = client.get(path)
+            route.fulfill(status=response.status_code, content_type=response.content_type, body=response.data)
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(channel='chrome')
+        except Error as error:
+            if 'distribution' in str(error) and 'not found' in str(error):
+                pytest.skip('Chrome is required for the isolated browser regression')
+            raise
+        with browser:
+            page = browser.new_page(viewport={'width': 360, 'height': 640})
+            page.route('http://board.test/**', bridge)
+            page.goto('http://board.test/rag/compare')
+            page.get_by_label('질문').fill(QUESTION)
+            page.get_by_role('button', name='비교').click()
+            links = page.locator('#compare-evidence a')
+            expect(links).to_have_count(2)
+            expect(links.nth(0)).to_have_attribute('href', '/#post/7')
+            expect(links.nth(1)).to_have_attribute('href', '/#post/8')
+            page.get_by_role('button', name='다시 시도').click()
+            expect(page.get_by_text('gpt answer')).to_have_count(2)
+            assert retries[0]['evidence'] == [{key: value for key, value in item.items() if key != 'title'}
+                                              for item in evidence]
+
+            page.get_by_role('button', name='비교').click()
+            expect(page.get_by_text('NOTICE-FIXTURE')).to_be_visible()
+            expect(page.locator('#compare-cells article')).to_have_count(0)
