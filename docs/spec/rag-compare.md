@@ -125,6 +125,8 @@
 | AI 도우미 동작 유지 | 도구별(의미 검색·글 검색·채팅 요약·요약 모드·태그 추천·중복 확인) 실행 후 MCP 호출, 단계 기록, `agent_runs` 확인 | tests/test_chat.py::test_chat_tools_and_run_record_are_unchanged | 모의 (MCP·모델·DB) | 결과 `status=ok`·intent(question/summary/writing/duplicate), 요약은 여전히 MCP `summarize_thread`, 단계 도구 순서와 `run_id` 일치, `agent_runs` 1건의 `mode`(chat/summary)·intent·`tool_count`·`failure_codes=[]` | `chat_agent` 근거 수집 리팩터링이 AI 도우미 경로·기록을 바꿈(3-1 위험) |
 | Gemini 호환 주소 `json_object` 지원 | `BOARD_TEST_OPENAI=1`과 `GEMINI_API_KEY`·`GEMINI_CHAT_MODEL` 설정 후 `llm.generate_chat_json('gemini', ...)` 실행 | tests/test_live_llm.py::test_provider_gemini_chat_json_object | 실제 (`BOARD_TEST_OPENAI=1`과 `GEMINI_API_KEY`가 모두 있어야 실행, 모델명이 없어도 건너뜀) | `{answer: '확인', count: 1}` 반환 | 호환 주소가 `json_object`를 지원하지 않는 위험(3-1) |
 
+최종 검증 결과(2회차, `da8dabc`, 격리 MongoDB 127.0.0.1:27018): 머지 가능. 4절 대상 `python -m pytest tests/test_rag_compare.py tests/test_chat.py tests/test_logs.py tests/test_live_llm.py -q -rs` 198 통과·0 실패·4 건너뜀(실제 호출, `BOARD_TEST_OPENAI` 미설정), 전체 `python -m pytest -q -rs` 260 통과·0 실패·6 건너뜀(실제 호출 4, `BOARD_BROWSER_URL` 필요 브라우저 2), `BOARD_TEST_OPENAI=1`로 `tests/test_live_llm.py -k 'provider or live_rag'` 4 통과.
+
 ### 4-1. 최종 검증 기록
 
 검증 봇이 최종 검증마다 한 줄씩 추가한다. 실패 횟수는 이 표로 센다.
@@ -132,6 +134,7 @@
 | 회차 | 날짜 | PR·커밋 | 판정 (머지 가능/수정 필요) | 이유 |
 | --- | --- | --- | --- | --- |
 | 1 | [YYYY-MM-DD] | [링크 또는 SHA] | [판정] | [실패한 테스트·약해진 테스트 등] |
+| 2 | 2026-12-14 | [PR #1](https://github.com/Snoopykid/Week-16-notice-board/pull/1) `da8dabc` | 머지 가능 | 승인 기준 `0bffa09` 대비 `tests/`·`conftest.py` 변경 없음, 명세서 1~3-1은 `16326a9` 이후 변경 없고 4절은 `0bffa09`와 같음, 4절 표의 31개 테스트 함수 모두 존재. 4절 대상 198 통과·4 건너뜀(실제 호출), 전체 260 통과·6 건너뜀(실제 호출 4, 브라우저 2), `test_rag_compare.py` 3회 반복 각 102 통과(불안정 실패 재현 안 됨), 실제 호출 `-k 'provider or live_rag'` 4 통과 |
 
 ## 5. 유저 테스트 검증
 
