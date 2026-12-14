@@ -36,11 +36,12 @@ async function request(path, data) {
 }
 
 function renderCell(panel, cell, question, evidence) {
-  const {model, model_name, rag, status, answer, sources, error} = cell;
+  const {model, model_name, rag, status, answer, sources, error, insufficient_evidence} = cell;
   panel.replaceChildren(node('h3', `${model === 'gpt' ? 'GPT' : 'Gemini'} ${rag ? '+ RAG' : '단독'}`),
     node('p', model_name || '모델명 미설정', 'meta'));
   if (!rag) panel.append(node('p', '게시판 근거 없음 · 비교용', 'meta'));
   if (status === 'ok') {
+    if (insufficient_evidence) panel.append(node('p', '근거 부족', 'meta'));
     panel.append(node('p', answer, 'body'));
     if (sources.length) panel.append(sourceList(sources));
     return;

@@ -290,7 +290,7 @@ class RAG:
     @staticmethod
     def compare_cell(question, model, use_rag, hits, *, notice=None):
         cell = {'model': model, 'model_name': llm.chat_model_name(model), 'rag': use_rag,
-                'status': 'ok', 'answer': None, 'sources': [], 'error': None}
+                'status': 'ok', 'answer': None, 'sources': [], 'error': None, 'insufficient_evidence': False}
         if use_rag and notice:
             return {**cell, 'answer': notice}
         data = {'question': question}
@@ -310,8 +310,10 @@ class RAG:
         finally:
             llm.request_deadline.reset(token)
         if cell['status'] == 'ok':
-            cell['answer'] = result['answer'].strip()
+            cell['answer'] = result['answer'].strip() or (
+                INSUFFICIENT_ANSWER if use_rag else '모델이 빈 답을 돌려줬습니다')
             if use_rag:
+                cell['insufficient_evidence'] = result['insufficient_evidence']
                 allowed = {hit['post_id']: hit['title'] for hit in hits}
                 cell['sources'] = [{'post_id': post_id, 'title': allowed[post_id]}
                                    for post_id in dict.fromkeys(result['source_ids']) if post_id in allowed]
