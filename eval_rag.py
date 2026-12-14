@@ -5,6 +5,7 @@
     python eval_rag.py --sweep                # top-k, 글당 chunk 수 조합 비교
     python eval_rag.py --answer               # 답변까지 만들어 근거 부족 판단 확인 (LLM 호출)
     python eval_rag.py --final                # 최종 세트를 API로 돌려 rag_logs에 남김 (설정 확정 후 한 번만)
+    python eval_rag.py --dense                # 하이브리드를 끄고 dense만으로 (전후 비교용, 0064)
 
 질문과 정답은 docs/RAG-테스트-계획.md 3절을 옮긴 채점표다. RAG 코드와 프롬프트에는 넣지 않는다.
 최종 세트(F01~F05)는 설정을 확정한 뒤 옮겼다. 결과를 보고 설정을 고치지 않는다.
@@ -13,6 +14,7 @@ import argparse
 import os
 import time
 
+import rag
 from rag import MAX_PER_POST, TOP_K, answer_question, vector_search
 
 # (ID, 질문, 핵심 글, 관련 글). 핵심 글이 비어 있으면 근거 부족 질문이다.
@@ -64,13 +66,14 @@ def score(hits, core, related, top_k):
         "hit": bool(found),
         "found": f"{len(found)}/{len(core)}",
         "related_only": not found and any(p in top_ids for p in related),
-        "top1": top[0]["distance"],
+        "top1": min(h["distance"] for h in top),  # 하이브리드는 거리순이 아니라 가장 가까운 값을 본다
         "top_posts": " ".join(f"{h['post_id']}({h['distance']:.3f})" for h in top),
     }
 
 
 def report(top_k, max_per_post):
-    print(f"top-k={top_k}, 글당 최대 {max_per_post}개. 거리는 코사인 거리(작을수록 비슷함)\n")
+    print(f"{'하이브리드' if rag.HYBRID else 'dense'}, top-k={top_k}, 글당 최대 {max_per_post}개. "
+          "거리는 코사인 거리(작을수록 비슷함)\n")
     print("| ID | hit | 첫 핵심 글 순위 | 핵심 글 | 1위 거리 | 상위 결과 |")
     print("|---|---|---|---|---|---|")
     hit_count, answered, unanswered = 0, [], []
@@ -154,7 +157,10 @@ def main():
     parser.add_argument("--sweep", action="store_true")
     parser.add_argument("--answer", action="store_true")
     parser.add_argument("--final", action="store_true")
+    parser.add_argument("--dense", action="store_true", help="하이브리드를 끄고 dense만 쓴다")
     args = parser.parse_args()
+    if args.dense:
+        rag.HYBRID = False
     if args.top_k < 1 or args.max_per_post < 1:
         parser.error("top-k와 글당 최대 chunk 수는 1 이상이어야 합니다.")
     if args.final:

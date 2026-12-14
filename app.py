@@ -1,5 +1,6 @@
 """게시판 웹 서버. 화면 3개(목록, 상세, 글쓰기)와 게시글·댓글 API를 제공한다."""
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -9,7 +10,7 @@ from flask import Flask, jsonify, render_template, request
 from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError
 
-from agent import run_agent
+from agent import classify, run_agent
 from build_index import index_post
 from mcp_client import call_tool
 from rag import answer_question, embed
@@ -29,6 +30,10 @@ agent_logs = db.agent_logs
 MAX_QUESTION = 1000
 MAX_DRAFT_BODY = 8000
 DEFAULT_REQUEST = "이 초안을 게시판에 올려도 되는지 점검해 줘."
+# 사이드바 질문 중 Agent가 맡는 유형. 나머지는 RAG로 답한다 (docs/decisions/0062).
+SIDEBAR_AGENT_TYPES = ("중복 확인", "운영자 보조", "주간 리포트", "댓글 요약")
+# "p29를"처럼 한글이 바로 붙어도 찾는다.
+POST_ID_IN_TEXT = re.compile(r"(?<![A-Za-z0-9])p\d+(?!\d)", re.IGNORECASE)
 # 임베딩은 CPU에서 수십 초까지 걸려 응답 뒤에 처리한다. 작업자가 하나라 갱신 순서가 섞이지 않는다.
 indexer = ThreadPoolExecutor(max_workers=1)
 
@@ -158,6 +163,14 @@ def summarize_post(post_id):
     """할 일이 정해진 기능이라 Agent 없이 MCP tool을 바로 부른다. 로그는 tool_logs에 남는다."""
     if posts.count_documents({"_id": post_id}, limit=1) == 0:
         return not_found()
+    result = run_summary(post_id)
+    if result is None:
+        return error("요약을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 502)
+    return jsonify(result)
+
+
+def run_summary(post_id):
+    """MCP summarize_thread를 부른다. 실패하면 None. 호출 로그는 MCP 서버가 tool_logs에 남긴다."""
     try:
         result = call_tool("summarize_thread", {"post_id": post_id})
     except Exception:
@@ -165,21 +178,24 @@ def summarize_post(post_id):
         result = {"error": "MCP 호출 실패"}
     if "error" in result:
         app.logger.error("%s 요약 실패: %s", post_id, result["error"])
-        return error("요약을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 502)
-    return jsonify(result)
+        return None
+    return result
 
 
-@app.post("/api/rag/ask")
-def ask():
+def read_question():
+    """질문을 꺼낸다. (질문, 오류 문구)를 돌려준다."""
     values, message = read_fields(("question", "질문"))
     if message:
-        return error(message)
-    question = values["question"]
-    if len(question) > MAX_QUESTION:
-        return error(f"질문은 {MAX_QUESTION}자까지 입력할 수 있습니다.")
+        return None, message
+    if len(values["question"]) > MAX_QUESTION:
+        return None, f"질문은 {MAX_QUESTION}자까지 입력할 수 있습니다."
+    return values["question"], None
 
+
+def rag_answer(question, extra=None):
+    """RAG로 답하고 rag_logs에 남긴다. 화면용 결과나 오류 응답을 돌려준다."""
     started = time.time()
-    log = {"question": question, "model": os.getenv("CHAT_MODEL"), "created_at": now()}
+    log = {"question": question, "model": os.getenv("CHAT_MODEL"), "created_at": now(), **(extra or {})}
     try:
         result = answer_question(question)
     except Exception as e:  # 검색이나 모델 호출 실패도 로그에 남긴다.
@@ -189,6 +205,67 @@ def ask():
 
     save_log(rag_logs, {**log, **result}, started)
     return jsonify({k: result[k] for k in ("answer", "sources", "grounded")})
+
+
+def summary_answer(post_id):
+    """보고 있는 글을 요약해 사이드바 모양으로 돌려준다 (Agent 없이, docs/decisions/0062)."""
+    result = run_summary(post_id)
+    if result is None:
+        return error("요약을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 502)
+    return jsonify({"answer": result["summary"], "sources": [{"post_id": result["post_id"], "title": result["title"]}],
+                    "grounded": True, "plain": True, "tools": [{"name": "summarize_thread", "ok": True}],
+                    "failures": []})
+
+
+@app.post("/api/rag/ask")
+def ask():
+    question, message = read_question()
+    if message:
+        return error(message)
+    return rag_answer(question)
+
+
+@app.post("/api/ask")
+def ask_sidebar():
+    """사이드바 질문. 유형을 나눠 기간·댓글 수가 필요한 요청은 Agent로, 나머지는 RAG로 답한다."""
+    question, message = read_question()
+    if message:
+        return error(message)
+    # 상세 화면에서는 보고 있는 글 ID가 온다. 주소는 바꿀 수 있으니 있는 글인지 확인한다.
+    post_id = (request.get_json(silent=True) or {}).get("post_id")
+    if not isinstance(post_id, str) or posts.count_documents({"_id": post_id}, limit=1) == 0:
+        post_id = None
+    try:
+        request_type = classify(question, False)
+    except Exception:  # 분류가 안 되면 기본인 RAG로 답한다.
+        app.logger.exception("요청 분류 실패")
+        request_type = "게시판 질문"
+    extra = {"source": "sidebar", "request_type": request_type}
+    if request_type not in SIDEBAR_AGENT_TYPES:
+        return rag_answer(question, extra)
+    # 보고 있는 글의 요약은 할 일이 정해져 있어 Agent 없이 바로 부른다. 다른 글 ID를 적었으면 Agent에 맡긴다.
+    mentioned = {m.lower() for m in POST_ID_IN_TEXT.findall(question)}
+    if request_type == "댓글 요약" and post_id and mentioned <= {post_id.lower()}:
+        return summary_answer(post_id)
+
+    started = time.time()
+    log = {"request": question, "draft": None, "model": os.getenv("CHAT_MODEL"), "created_at": now(), **extra}
+    try:
+        result = run_agent(question, None, log, request_type)
+    except Exception as e:
+        app.logger.exception("Agent 실행 실패")
+        save_log(agent_logs, {**log, "error": f"{type(e).__name__}: {e}"}, started)
+        return error("답변을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 502)
+    save_log(agent_logs, log, started)
+    # 사이드바가 RAG 답과 같은 모양으로 그릴 수 있게 맞춘다. Agent 답은 마크다운 없이 쓰게 했다.
+    return jsonify({
+        "answer": result["answer"],
+        "sources": [{"post_id": p["id"], "title": p["title"]} for p in result["posts"]],
+        "grounded": True,
+        "plain": True,
+        "tools": result["tools"],
+        "failures": result["failures"],
+    })
 
 
 def read_agent_request():

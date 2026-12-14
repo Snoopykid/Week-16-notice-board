@@ -221,10 +221,6 @@ body {
 .answer > :first-child { margin-top: 0; }
 .answer > :last-child { margin-bottom: 0; }
 .answer pre { overflow-x: auto; }
-.answer.is-empty {
-  padding: var(--spacing-16); border-radius: var(--radius-12); background: var(--semantic-surface-neutral-tertiary);
-  border: 1px dashed var(--semantic-line-neutral-secondary); color: var(--semantic-foreground-neutral-secondary);
-}
 .check-result h2 { margin: 0; color: var(--semantic-foreground-neutral-secondary); }
 .check-block, .check-result { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-24); margin-top: var(--spacing-24); }
 .check-block { gap: var(--spacing-12); }

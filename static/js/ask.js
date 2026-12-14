@@ -14,7 +14,7 @@ $(function () {
   function show(result, animate) {
     const geuri = $('#ask-geuri');
     geuri.attr('src', animate ? geuri.data('play') + '?t=' + Date.now() : geuri.data('still'));
-    const answer = $('#ask-answer').toggleClass('is-empty', !result.grounded);
+    const answer = $('#ask-answer');
     // 모델이 쓴 마크다운은 DOMPurify를 거친 HTML만 넣는다. 라이브러리를 못 받으면 글자 그대로 보여준다.
     if (!result.plain && window.marked && window.DOMPurify) {
       answer.removeClass('plain').html(DOMPurify.sanitize(marked.parse(result.answer, { breaks: true }), {
@@ -31,11 +31,13 @@ $(function () {
       if (!newTab) link.removeAttr('target');
       return $('<li>').append(link);
     }));
+    showTools('#ask', result);  // Agent가 답했을 때만 있다.
     $('#ask-result').prop('hidden', false);
     Icons.render(document.getElementById('ask-result'));
   }
 
   // 사이드바에 요청을 띄우고 결과를 보여준다. request는 {answer, sources, grounded}를 주는 ajax다.
+  // 서버(/api/ask)가 Agent로 답하면 plain, tools, failures가 더 온다.
   // 다른 요청이 도는 중이면 아무것도 하지 않고 null을 돌려준다.
   function run(question, request) {
     const controls = $('#ask-form button, .ask-example, #ask-error button, #summary-button');
@@ -61,8 +63,9 @@ $(function () {
   }
   window.geuri = { run: run };  // 상세 화면의 [AI 요약]도 여기에 띄운다.
 
+  // 상세 화면에서는 보고 있는 글 ID를 함께 보내 "이 글 요약해줘"를 그 글로 처리하게 한다.
   function send(question) {
-    if (run(question, function () { return postJson('/api/rag/ask', { question: question }); })) $('#ask-input').val('');
+    if (run(question, function () { return postJson('/api/ask', { question: question, post_id: $('#post').data('id') || null }); })) $('#ask-input').val('');
   }
 
   $('#ask-form').on('submit', function (event) {

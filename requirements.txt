@@ -4,6 +4,8 @@ flask
 langchain-google-genai
 langchain-anthropic
 langchain-text-splitters
+# 하이브리드 검색의 BM25 한국어 형태소 분석 (0064)
+kiwipiepy==0.25.1
 # Intel Mac용 고정 버전 (torch는 2.2.2가 마지막). transformers를 올리면 BGE-M3 로딩이 막힐 수 있다.
 torch==2.2.2
 numpy<2

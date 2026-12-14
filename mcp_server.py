@@ -28,6 +28,7 @@ DUPLICATE_DISTANCE = 0.30  # 이하면 중복 가능
 RELATED_DISTANCE = 0.45  # 이하면 관련 글, 넘으면 목록에서 뺀다
 MAX_TAGS = 3
 SHORT_BODY = 500  # 본문이 이 글자 수 미만이면 요약도 한 문장으로 줄인다. (docs/decisions/0058)
+MAX_SUMMARY_LINES = 3  # 요약의 본문, 댓글 흐름 각각의 최대 줄 수. 넘으면 코드가 자른다.
 
 
 class InputError(ValueError):
@@ -176,7 +177,8 @@ def detect_duplicate(title: str, body: str = "", exclude_post_id: str = "") -> d
     from rag import vector_search
 
     query = f"제목: {title}\n{body.strip()[:2000]}"
-    hits = vector_search(query, top_k=6, max_per_post=1)
+    # 중복 탐지는 dense만 쓴다. 0.30/0.45 기준을 dense 순서로 정했다 (0052, 0064).
+    hits = vector_search(query, top_k=6, max_per_post=1, hybrid=False)
     similar = [{"id": h["post_id"], "title": h["title"], "tags": [t for t in h["tags"].split(", ") if t],
                 "distance": round(h["distance"], 3),
                 "possible_duplicate": h["distance"] <= DUPLICATE_DISTANCE}
@@ -219,21 +221,53 @@ def summarize_thread(post_id: str) -> dict:
     """게시글 ID를 받아 본문과 댓글 흐름을 요약한다."""
     post = get_post(post_id)
     comments = "\n".join(f"- {c['author']}: {c['body']}" for c in post.get("comments", []))
-    # 요약이 원문보다 길어지지 않게, 줄 수와 글자 수를 글 길이에 맞춘 틀로 준다.
-    short = len(post["body"]) < SHORT_BODY
-    body_lines = "- (질문이나 핵심 한 문장, 40자 이내)" if short else "- (핵심, 3줄 이내, 한 줄 60자 이내)"
     count = len(post.get("comments", []))
-    comment_lines = (f"- (댓글에서 나온 답이나 쟁점, {min(count, 3)}줄 이내, 한 줄 40자 이내)" if count else "- 댓글 없음")
-    summary = ask_llm(
+    # 요약이 원문보다 길어지지 않게 줄 수를 글 길이와 댓글 수에 맞춘다.
+    # 모델에게는 줄 목록만 받고, 줄 수를 자르고 틀로 조립하는 일은 코드가 한다.
+    body_max = 1 if len(post["body"]) < SHORT_BODY else MAX_SUMMARY_LINES
+    comment_max = min(count, MAX_SUMMARY_LINES)
+    text = ask_llm(
         "개발 게시판의 글을 한국어로 아주 짧게 요약하세요. 원문보다 짧아야 합니다.\n"
-        f"아래 틀 그대로만 출력하세요.\n본문 요약\n{body_lines}\n댓글 흐름\n{comment_lines}\n"
-        "작성자 이름, 인사말, '자료에 없다'는 설명, 마크다운 기호('#', '**')를 덧붙이지 마세요. "
-        "의견이 갈리면 무엇이 갈리는지 한 줄에 담으세요.",
+        f"body에는 본문의 질문이나 핵심을 {body_max}줄 이내로, 한 줄 60자 이내로 씁니다.\n"
+        + (f"comments에는 댓글 흐름을 {comment_max}줄 이내로, 한 줄 40자 이내로 씁니다. "
+           "댓글을 하나씩 옮기지 말고, 비슷한 의견은 한 줄로 묶어 결론이나 갈린 지점만 씁니다.\n"
+           if count else "댓글이 없으므로 comments는 빈 목록입니다.\n")
+        + "작성자 이름, 인사말, '자료에 없다'는 설명, 마크다운 기호를 넣지 마세요. "
+        "각 줄은 '~예요', '~해요'로 끝나는 부드러운 구어체로 씁니다.\n"
+        '아래 JSON 객체 하나만 출력하세요. 앞뒤에 다른 말이나 코드 블록 표시를 붙이지 마세요.\n'
+        '{"body": ["줄", ...], "comments": ["줄", ...]}',
         f"제목: {post['title']}\n본문:\n{post['body']}\n\n댓글:\n{comments or '(없음)'}")
+    summary = build_summary(text, body_max, comment_max)
     if not summary:
         raise RuntimeError("모델이 빈 요약을 돌려줬습니다.")
-    return {"post_id": post["id"], "title": post["title"],
-            "comment_count": len(post.get("comments", [])), "summary": summary}
+    return {"post_id": post["id"], "title": post["title"], "comment_count": count, "summary": summary}
+
+
+def summary_lines(value, limit):
+    """모델이 준 줄 목록에서 빈 줄과 앞의 '-'를 걷어 내고 limit개만 남긴다."""
+    if not isinstance(value, list):
+        return []
+    lines = [str(line).strip().lstrip("-•· ").strip() for line in value]
+    return [line for line in lines if line][:limit]
+
+
+def build_summary(text, body_max, comment_max):
+    """모델의 JSON을 "본문 요약 / 댓글 흐름" 틀로 조립한다. JSON이 아니면 받은 글을 그대로 쓴다."""
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    try:
+        data = json.loads(match.group(0)) if match else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        logger.warning("요약이 JSON 형식이 아니라 받은 글을 그대로 씁니다.")
+        return text.strip()
+    body = summary_lines(data.get("body"), body_max)
+    if not body:
+        return ""
+    comments = summary_lines(data.get("comments"), comment_max) if comment_max else []
+    lines = ["본문 요약", *(f"- {line}" for line in body), "", "댓글 흐름"]
+    lines += [f"- {line}" for line in comments] or ["- 댓글 없음"]
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":

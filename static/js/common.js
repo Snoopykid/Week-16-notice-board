@@ -51,10 +51,17 @@ function showRun(prefix, result) {
   $(prefix + '-tags').prop('hidden', !result.tags.length).find('.tags').empty().append(result.tags.map(function (tag) {
     return $('<span class="tag typo-label2">').append($('<i class="icon" data-icon="plus">'), $('<span>').text(tag));
   }));
-  $(prefix + '-failures').prop('hidden', !result.failures.length).find('.error').empty().append(result.failures.map(function (failure) {
+  showTools(prefix, result);
+}
+
+// Agent가 실패한 작업과 사용한 tool을 prefix-failures, prefix-tools 구획에 채운다. 없으면 숨긴다.
+function showTools(prefix, result) {
+  const failures = result.failures || [];
+  const tools = result.tools || [];
+  $(prefix + '-failures').prop('hidden', !failures.length).find('.error').empty().append(failures.map(function (failure) {
     return $('<div>').text(failure.tool + ': ' + failure.reason);
   }));
-  $(prefix + '-tools').prop('hidden', !result.tools.length).find('.tags').empty().append(result.tools.map(function (tool) {
+  $(prefix + '-tools').prop('hidden', !tools.length).find('.tags').empty().append(tools.map(function (tool) {
     const badge = $('<span class="tool-badge typo-label2">').toggleClass('is-failed', !tool.ok);
     if (!tool.ok) badge.append($('<i class="icon" data-icon="circle-close-fill">'));
     return badge.append($('<span>').text(tool.name));
