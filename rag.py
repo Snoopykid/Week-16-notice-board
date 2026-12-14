@@ -220,19 +220,26 @@ class RAG:
                            'text': chunk['text'],
                            'score': math.fsum(a * b for a, b in zip(query, unit_vector(vector), strict=True))}
 
-    def compare(self, question):
-        hits = self.retrieve(question)
+    def compare(self, question, hits, *, intent, notice=None):
+        hits = [{**hit, 'scope': hit.get('scope', 'full')} for hit in hits]
         with ThreadPoolExecutor(max_workers=4) as pool:
-            pending = [pool.submit(self.compare_cell, question, model, use_rag, hits)
+            pending = [pool.submit(self.compare_cell, question, model, use_rag, hits, notice=notice)
                        for model in llm.CHAT_PROVIDERS for use_rag in (True, False)]
             cells = [future.result() for future in pending]
         self.check_compare_revisions(hits)
-        return {'evidence': [{key: hit[key] for key in ('post_id', 'chunk_no', 'revision', 'title')}
+        return {'intent': intent, 'notice': notice,
+                'evidence': [{key: hit[key] for key in ('post_id', 'chunk_no', 'revision', 'scope', 'title')}
                              for hit in hits], 'cells': cells}
 
+    @staticmethod
+    def whole_post_evidence(post, comments, scope='full'):
+        parts = [post['body']] if scope == 'full' else []
+        return {'post_id': post['id'], 'chunk_no': None, 'revision': post['revision'],
+                'scope': scope, 'title': post['title'], 'text': '\n\n'.join([*parts, *comments])}
+
     def read_compare_evidence(self, evidence):
-        if not isinstance(evidence, list) or len(evidence) > 4:
-            raise BoardError('invalid_input', '검색 근거는 최대 4건의 목록이어야 합니다.')
+        if not isinstance(evidence, list) or len(evidence) > 10:
+            raise BoardError('invalid_input', '검색 근거는 최대 10건의 목록이어야 합니다.')
         identifiers = []
         for item in evidence:
             if not isinstance(item, dict):
@@ -242,13 +249,25 @@ class RAG:
             except BoardError as error:
                 raise BoardError('invalid_input', error.message) from None
             chunk_no, revision = item.get('chunk_no'), item.get('revision')
-            if (type(chunk_no) is not int or not 0 <= chunk_no < MAX_CHUNKS
+            scope = item.get('scope')
+            if ('chunk_no' not in item or scope not in ('full', 'comments')
+                    or (chunk_no is not None and
+                        (type(chunk_no) is not int or not 0 <= chunk_no < MAX_CHUNKS or scope != 'full'))
                     or type(revision) is not int or revision < 1):
                 raise BoardError('invalid_input', '검색 근거 식별자가 올바르지 않습니다.')
-            identifiers.append((post_id, chunk_no, revision))
+            identifiers.append((post_id, chunk_no, revision, scope))
 
         hits = []
-        for post_id, chunk_no, revision in identifiers:
+        for post_id, chunk_no, revision, scope in identifiers:
+            if chunk_no is None:
+                post = self.posts.find_one({'_id': post_id, 'revision': revision}, {
+                    'title': 1, 'revision': 1, 'body': 1, 'comments.body': 1,
+                })
+                if post is None:
+                    raise index_changed()
+                hits.append(self.whole_post_evidence(
+                    {**post, 'id': post_id}, [comment['body'] for comment in post['comments']], scope))
+                continue
             post = self.posts.find_one({'_id': post_id}, {
                 'title': 1, 'revision': 1, 'embedding.revision': 1,
                 'embedding.chunks.chunk_no': 1, 'embedding.chunks.text': 1,
@@ -258,7 +277,7 @@ class RAG:
             if not post or post['revision'] != revision or embedding.get('revision') != revision or chunk is None:
                 raise index_changed()
             hits.append({'post_id': post_id, 'chunk_no': chunk_no, 'revision': revision,
-                         'title': post['title'], 'text': chunk['text']})
+                         'title': post['title'], 'text': chunk['text'], 'scope': scope})
         return hits
 
     def check_compare_revisions(self, hits):
@@ -269,9 +288,11 @@ class RAG:
                 raise index_changed()
 
     @staticmethod
-    def compare_cell(question, model, use_rag, hits):
+    def compare_cell(question, model, use_rag, hits, *, notice=None):
         cell = {'model': model, 'model_name': llm.chat_model_name(model), 'rag': use_rag,
                 'status': 'ok', 'answer': None, 'sources': [], 'error': None}
+        if use_rag and notice:
+            return {**cell, 'answer': notice}
         data = {'question': question}
         if use_rag:
             instructions = GROUNDING_RULES

@@ -30,10 +30,6 @@ async function request(path, data) {
   const body = await response.json();
   if (!response.ok) {
     const error = body.error;
-    if (path === '/api/rag/compare' &&
-        !['rag_revision_changed', 'invalid_input', 'database_error'].includes(error?.code)) {
-      throw new Error('검색에 실패했습니다');
-    }
     throw new Error(error?.message || '요청에 실패했습니다');
   }
   return body;
@@ -83,17 +79,18 @@ form.addEventListener('submit', async (event) => {
   statusLine.textContent = '비교 중…';
   try {
     const data = await request('/api/rag/compare', {question});
-    const evidence = data.evidence.map(({post_id, chunk_no, revision}) => ({post_id, chunk_no, revision}));
-    evidenceList.replaceChildren(data.evidence.length
-      ? sourceList(data.evidence) : node('p', '검색된 게시판 근거가 없습니다'));
+    const evidence = data.evidence.map(({post_id, chunk_no, revision, scope}) => ({post_id, chunk_no, revision, scope}));
+    const sources = [...new Map(data.evidence.map(item => [item.post_id, item])).values()];
+    evidenceList.replaceChildren(sources.length
+      ? sourceList(sources) : node('p', '검색된 게시판 근거가 없습니다'));
     for (const cell of data.cells) {
       const panel = node('article', '', 'comment');
       panel.tabIndex = -1;
       renderCell(panel, cell, question, evidence);
       cells.append(panel);
     }
-    results.hidden = false;
-    statusLine.textContent = '';
+    results.hidden = !data.cells.length;
+    statusLine.textContent = data.notice || '';
   } catch (error) {
     statusLine.textContent = error.message;
   } finally {

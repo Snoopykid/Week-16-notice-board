@@ -143,6 +143,32 @@ def select_tool(message):
         raise ModelError('invalid_tool_choice', '올바른 도구를 선택하지 못했습니다.') from None
 
 
+def prepare_tool(name, args, message):
+    if name == 'clarify':
+        return {'post': POST_PROMPT, 'draft': DRAFT_PROMPT,
+                'intent': '게시판 질문, 중복 확인, 글쓰기 도움, 댓글 요약 중 필요한 요청을 알려 주세요.'}[args['missing']], args
+    if name == 'summarize_thread':
+        try:
+            return None, {**args, 'post_id': summary_post_id(args['post_id'], message)}
+        except BoardError:
+            return POST_PROMPT, args
+    if name in ('suggest_tags', 'check_duplicate') and any(value not in message for value in args.values()):
+        return DRAFT_PROMPT, args
+    return None, args
+
+
+def collect_evidence(rag, attempt, mcp_call, deadline, message, draft=None):
+    query = f"{draft['title']}\n{draft['body']}" if draft is not None else message
+    hits = attempt('semantic_search', lambda: _bounded(
+        lambda: rag.retrieve(query, k=3 * MAX_CHUNKS) if draft is not None else rag.retrieve(query),
+        deadline))
+    if draft is None:
+        return hits
+    candidates = list(dict.fromkeys(hit['post_id'] for hit in hits or ()))[:3]
+    details = [detail for target in candidates if (detail := mcp_call('get_post', {'post_id': target}))]
+    return hits, candidates, details
+
+
 def run_chat(db, rag, mcp, *, message=None, post_id=None):
     mode = 'summary' if post_id is not None else 'chat'
     started = monotonic()
@@ -190,22 +216,16 @@ def run_chat(db, rag, mcp, *, message=None, post_id=None):
         return [{'post_id': key, 'title': title} for key, title in posts.items()]
 
     def execute(name, args):
-        if name == 'clarify':
-            return {'status': 'clarify', 'answer': {'post': POST_PROMPT, 'draft': DRAFT_PROMPT,
-                    'intent': '게시판 질문, 중복 확인, 글쓰기 도움, 댓글 요약 중 필요한 요청을 알려 주세요.'}[args['missing']]}
+        notice, args = prepare_tool(name, args, message)
+        if notice:
+            return {'status': 'clarify', 'answer': notice}
         if name == 'summarize_thread':
-            try:
-                target = summary_post_id(args['post_id'], message)
-            except BoardError:
-                return {'status': 'clarify', 'answer': POST_PROMPT}
-            value = mcp_call(name, {**args, 'post_id': target})
+            value = mcp_call(name, args)
             if value:
                 return {'summary': value, 'sources': [value['source']], 'answer': (
                     '아직 댓글이 없다.' if args['scope'] == 'comments' and not value['comment_count'] else '')}
             return {}
         if name in ('suggest_tags', 'check_duplicate'):
-            if any(value not in message for value in args.values()):
-                return {'status': 'clarify', 'answer': DRAFT_PROMPT}
             if name == 'suggest_tags':
                 tags = mcp_call(name, args)
                 title = model_call('gpt_title', lambda: generate_json(
@@ -213,10 +233,7 @@ def run_chat(db, rag, mcp, *, message=None, post_id=None):
                     '한국어 제목 title을 120자 이하로 제안하세요.', args, response_model=SuggestedTitle))
                 return {'suggested_tags': tags['tags'] if tags else None,
                         'suggested_title': title['title'].strip() if title else None}
-            hits = attempt('semantic_search', lambda: _bounded(
-                lambda: rag.retrieve(f"{args['title']}\n{args['body']}", k=3 * MAX_CHUNKS), work_deadline))
-            candidates = list(dict.fromkeys(hit['post_id'] for hit in hits or ()))[:3]
-            details = [detail for target in candidates if (detail := mcp_call('get_post', {'post_id': target}))]
+            hits, candidates, details = collect_evidence(rag, attempt, mcp_call, work_deadline, message, args)
             related = {detail['post']['id']: detail['post']['title'] for detail in details}
             candidate_titles = {hit['post_id']: hit['title'] for hit in hits or () if hit['post_id'] in candidates}
             result['sources'] = sources({**candidate_titles, **related})
@@ -246,7 +263,7 @@ def run_chat(db, rag, mcp, *, message=None, post_id=None):
                         'sources': sources({post['id']: post['title'] for post in value['posts']})}
             return {'answer': INSUFFICIENT_ANSWER} if value else {}
 
-        hits = attempt('semantic_search', lambda: _bounded(lambda: rag.retrieve(message), work_deadline))
+        hits = collect_evidence(rag, attempt, mcp_call, work_deadline, message)
         if hits is None:
             return {}
         if not hits:
@@ -275,14 +292,101 @@ def run_chat(db, rag, mcp, *, message=None, post_id=None):
            'status': status, 'duration_ms': round((monotonic() - started) * 1000), 'tool_count': len(attempts),
            'failure_codes': list(dict.fromkeys(item['error'] for item in failures))}
 
-    def log():
-        db.agent_runs.insert_one(run)
-        if attempts:
-            db.agent_tool_calls.insert_many([{'run_id': run_id, **item} for item in attempts])
-
-    _, code = _outcome(lambda: _bounded(log, deadline))
+    code = record_run(db, run, attempts, deadline)
     if code:
         fail('execution_log', 'log_unavailable')
         if status == 'ok':
             status = 'partial'
     return {**result, 'status': status}
+
+
+def record_run(db, run, attempts, deadline):
+    def log():
+        db.agent_runs.insert_one(run)
+        if attempts:
+            db.agent_tool_calls.insert_many([{'run_id': run['_id'], **item} for item in attempts])
+
+    _, code = _outcome(lambda: _bounded(log, deadline))
+    return code
+
+
+def run_compare(db, rag, mcp, question):
+    started = monotonic()
+    started_at = datetime.now(timezone.utc)
+    deadline = started + DEADLINE_SECONDS
+    work_deadline = deadline - 1
+    run_id = str(uuid4())
+    attempts, failures = [], []
+    intent = None
+
+    def attempt(name, call, target=None, *, allow_missing=False):
+        before = monotonic()
+        value, code = _outcome(call)
+        if isinstance(value, dict):
+            code = value.get('error', code)
+        attempts.append({'tool': name, 'post_id': target, 'order': len(attempts) + 1,
+                         'retry': False, 'error': code, 'status': 'failed' if code else 'ok',
+                         'duration_ms': round((monotonic() - before) * 1000)})
+        if code and not (allow_missing and code == 'post_not_found'):
+            failures.append(code)
+            message = ('요청 종류를 정하지 못했습니다. 다시 비교해 주세요' if name == 'tool_selection'
+                       else '근거를 모으지 못했습니다. 다시 비교해 주세요')
+            raise ModelError(code, message)
+        return value
+
+    def mcp_call(name, args):
+        target = args.get('post_id')
+        return attempt(name, lambda: mcp.call(name, {**args, 'run_id': run_id}, work_deadline),
+                       target, allow_missing=name == 'get_post' and intent == 'summary')
+
+    def select_compare_tool():
+        settings = _settings()
+        _required(settings, 'OPENAI_API_KEY')
+        _required(settings, 'OPENAI_CHAT_MODEL')
+        return select_tool(question)
+
+    try:
+        name, args = attempt('tool_selection', lambda: _bounded(select_compare_tool, work_deadline))
+        if name == 'semantic_search':
+            references = {linked or numbered for linked, numbered in POST_REFERENCE.findall(question)}
+            if len(references) == 1:
+                name, args = 'summarize_thread', {'post_id': references.pop(), 'scope': 'full'}
+            elif references:
+                name, args = 'clarify', {'missing': 'post'}
+
+        notice, args = prepare_tool(name, args, question)
+        intent = 'clarify' if notice else INTENTS[name]
+        if notice:
+            return {'intent': intent, 'notice': notice, 'evidence': [], 'cells': []}
+        if name == 'summarize_thread':
+            detail = mcp_call('get_post', {'post_id': args['post_id']})
+            if detail.get('error') == 'post_not_found':
+                notice = f"{args['post_id']}번 게시글이 없습니다"
+                hits = []
+            else:
+                hits = [rag.whole_post_evidence(detail['post'], detail['comments'], args['scope'])]
+        elif name == 'search_posts':
+            value = mcp_call(name, args)
+            hits = rag.read_compare_evidence([
+                {'post_id': post['id'], 'revision': post['revision'], 'chunk_no': None, 'scope': 'full'}
+                for post in value['posts']
+            ])
+        elif name in ('suggest_tags', 'check_duplicate'):
+            _, _, details = collect_evidence(rag, attempt, mcp_call, work_deadline, question, args)
+            hits = [rag.whole_post_evidence(detail['post'], detail['comments']) for detail in details]
+        else:
+            hits = collect_evidence(rag, attempt, mcp_call, work_deadline, question)
+
+        result = rag.compare(question, hits, intent=intent, notice=notice)
+        failures.extend(cell['error']['code'] for cell in result['cells'] if cell['error'])
+        return result
+    except (BoardError, ModelError) as error:
+        if not failures:
+            failures.append(error.code)
+        raise
+    finally:
+        run = {'_id': run_id, 'mode': 'compare', 'intent': intent, 'started_at': started_at,
+               'status': ('timed_out' if 'deadline_exceeded' in failures else 'partial' if failures else 'ok'),
+               'duration_ms': round((monotonic() - started) * 1000), 'tool_count': len(attempts),
+               'failure_codes': list(dict.fromkeys(failures))}
+        record_run(db, run, attempts, deadline)

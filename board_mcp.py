@@ -98,7 +98,7 @@ def create_server(board):
             return {'error': error.code}
         except PyMongoError as error:
             return {'error': 'database_timeout' if error.timeout else 'database_error'}
-        return {'post': {key: post[key] for key in ('id', 'title', 'body', 'tags')},
+        return {'post': {key: post[key] for key in ('id', 'title', 'body', 'tags', 'revision') if key in post},
                 'comments': [comment['body'] for comment in post['comments']]}
 
     @server.tool()

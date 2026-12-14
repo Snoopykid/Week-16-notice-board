@@ -8,7 +8,7 @@ from werkzeug.exceptions import BadRequest, RequestEntityTooLarge, UnsupportedMe
 
 from board_db import BoardDB, BoardError, text, validate_id
 from board_mcp_client import StdioBoard
-from chat_agent import MAX_CHAT_LENGTH, run_chat
+from chat_agent import MAX_CHAT_LENGTH, run_chat, run_compare
 from draft_agent import review_draft
 from llm import CHAT_PROVIDERS, ModelError
 from mongo_schema import initialize_database
@@ -102,7 +102,7 @@ def create_app(config=None):
     @app.post('/api/rag/compare')
     def compare():
         question = text(payload().get('question'), '질문', MAX_QUESTION_LENGTH)
-        return jsonify(rag.compare(question))
+        return jsonify(run_compare(db, rag, mcp, question))
 
     @app.post('/api/rag/compare/cell')
     def compare_cell():

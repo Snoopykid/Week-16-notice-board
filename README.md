@@ -154,8 +154,8 @@ Q1은 BFS 방문 표시 시점의 이유와 7번 글 출처를 확인합니다. 
 
 게시판 상단의 **RAG 비교**(`GET /rag/compare`)에서 같은 질문을 GPT와 Gemini에 각각 게시판 근거를 넣고 빼서 보낼 수 있습니다. GPT에는 `OPENAI_API_KEY`·`OPENAI_CHAT_MODEL`, Gemini에는 `GEMINI_API_KEY`·`GEMINI_CHAT_MODEL`을 설정하세요. 두 생성 모델은 Chat Completions의 `json_object` 형식을 지원해야 합니다. 게시판 근거 검색에는 기존 OpenAI 임베딩 설정을 씁니다.
 
-- `POST /api/rag/compare`에 `{question}`을 보내면 검색 근거 `evidence`와 네 칸의 `cells`를 반환합니다. 질문당 한 번 검색하고 네 칸을 동시에 호출합니다. 개별 호출 실패는 해당 칸에 표시하며 결과는 저장하지 않습니다.
-- `POST /api/rag/compare/cell`에 `{question, model, rag, evidence}`를 보내면 해당 칸만 `{cell}`로 반환합니다. RAG 재시도는 첫 응답의 `post_id`·`chunk_no`·`revision`으로 저장된 청크를 읽습니다. 게시글이나 청크가 바뀌어 동일한 근거를 쓸 수 없으면 409 `rag_revision_changed`를 반환합니다.
+- `POST /api/rag/compare`에 `{question}`을 보내면 `intent`, `notice`, `evidence`, `cells`를 반환합니다. AI 도우미와 같은 도구 선택으로 근거를 한 번 모으고 네 칸을 동시에 호출합니다. 게시글 번호나 링크를 지정한 요약은 해당 글을 사용합니다. 댓글만 요청하면 댓글만 사용합니다. 없는 게시글은 단독 두 칸만 호출합니다. 결과는 화면에 표시하고 실행 메타데이터는 `compare` 모드로 기록합니다.
+- `POST /api/rag/compare/cell`에 `{question, model, rag, evidence}`를 보내면 해당 칸만 `{cell}`로 반환합니다. RAG 재시도는 첫 응답의 `post_id`·`chunk_no`·`revision`·`scope`로 저장된 근거를 읽습니다. `chunk_no: null`은 글 단위 근거입니다. 게시글이나 청크가 바뀌어 동일한 근거를 쓸 수 없으면 409 `rag_revision_changed`를 반환합니다.
 
 ## 실행 로그
 
