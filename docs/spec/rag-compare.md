@@ -135,7 +135,7 @@
 | 화면: "근거 부족" 표시 | Playwright(Chrome)로 비교 화면을 열고 API 응답을 모의: GPT+RAG `INSUFFICIENT_ANSWER`·true, Gemini+RAG 답·true, 단독 두 칸 false(하나는 "모델이 빈 답을 돌려줬습니다") | tests/test_rag_compare.py::test_compare_page_marks_insufficient_evidence | 모의 (API 응답, Chrome 없으면 건너뜀) | 네 칸 모두 `answer` 본문이 보임, true 칸에만 "근거 부족" 표시, false 칸에는 없음, "다시 시도" 버튼 없음 | A* 질문에서 Gemini+RAG 칸이 빈 채로 보인 버그 재발, 근거 부족 답을 근거 있는 답과 구분하지 못함 |
 | Gemini 호환 주소 `json_object` 지원 | `BOARD_TEST_OPENAI=1`과 `GEMINI_API_KEY`·`GEMINI_CHAT_MODEL` 설정 후 `llm.generate_chat_json('gemini', ...)` 실행 | tests/test_live_llm.py::test_provider_gemini_chat_json_object | 실제 (`BOARD_TEST_OPENAI=1`과 `GEMINI_API_KEY`가 모두 있어야 실행, 모델명이 없어도 건너뜀) | `{answer: '확인', count: 1}` 반환 | 호환 주소가 `json_object`를 지원하지 않는 위험(3-1) |
 
-최종 검증 결과(2회차, `da8dabc`, 격리 MongoDB 127.0.0.1:27018): 머지 가능. 4절 대상 `python -m pytest tests/test_rag_compare.py tests/test_chat.py tests/test_logs.py tests/test_live_llm.py -q -rs` 198 통과·0 실패·4 건너뜀(실제 호출, `BOARD_TEST_OPENAI` 미설정), 전체 `python -m pytest -q -rs` 260 통과·0 실패·6 건너뜀(실제 호출 4, `BOARD_BROWSER_URL` 필요 브라우저 2), `BOARD_TEST_OPENAI=1`로 `tests/test_live_llm.py -k 'provider or live_rag'` 4 통과.
+최종 검증 결과(3회차, `8fa80d1`, 격리 MongoDB 127.0.0.1:27018): 머지 가능. 4절 대상 `python -m pytest tests/test_rag_compare.py tests/test_chat.py tests/test_logs.py tests/test_live_llm.py -q -rs` 215 통과·0 실패·4 건너뜀(실제 호출, `BOARD_TEST_OPENAI` 미설정), 전체 `python -m pytest -q -rs` 277 통과·0 실패·6 건너뜀(실제 호출 4, `BOARD_BROWSER_URL` 필요 브라우저 2), `tests/test_rag_compare.py` 3회 반복 각 119 통과, `BOARD_TEST_OPENAI=1`로 `tests/test_live_llm.py -k 'provider or live_rag'` 4 통과.
 
 ### 4-1. 최종 검증 기록
 
@@ -145,6 +145,7 @@
 | --- | --- | --- | --- | --- |
 | 1 | [YYYY-MM-DD] | [링크 또는 SHA] | [판정] | [실패한 테스트·약해진 테스트 등] |
 | 2 | 2026-12-14 | [PR #1](https://github.com/Snoopykid/Week-16-notice-board/pull/1) `da8dabc` | 머지 가능 | 승인 기준 `0bffa09` 대비 `tests/`·`conftest.py` 변경 없음, 명세서 1~3-1은 `16326a9` 이후 변경 없고 4절은 `0bffa09`와 같음, 4절 표의 31개 테스트 함수 모두 존재. 4절 대상 198 통과·4 건너뜀(실제 호출), 전체 260 통과·6 건너뜀(실제 호출 4, 브라우저 2), `test_rag_compare.py` 3회 반복 각 102 통과(불안정 실패 재현 안 됨), 실제 호출 `-k 'provider or live_rag'` 4 통과 |
+| 3 | 2026-12-14 | [PR #1](https://github.com/Snoopykid/Week-16-notice-board/pull/1) `8fa80d1` | 머지 가능 | 승인 기준 `0c01ab1` 대비 `tests/`·`conftest.py` 변경 없음(변경은 `rag.py`·`static/rag_compare.js`뿐), 명세서 1~3-1은 `cb8cbab` 이후 변경 없고 4절은 `0c01ab1`과 같음, `run-logs.md` 변경 없음, 4절 표의 34개 테스트 함수 모두 존재. 4절 대상 215 통과·4 건너뜀(실제 호출), 전체 277 통과·6 건너뜀(실제 호출 4, 브라우저 2), 이번 대상 3개 테스트(parametrize 포함 17건) 모두 통과하고 화면 테스트는 Chrome으로 실행됨, `test_rag_compare.py` 3회 반복 각 119 통과(불안정 실패 재현 안 됨), 실제 호출 `-k 'provider or live_rag'` 4 통과 |
 
 ## 5. 유저 테스트 검증
 
