@@ -1,14 +1,5 @@
-.forum-chrome-profile/
-forum_output/
 __pycache__/
 .venv/
-
-.codex/
-.forum-chrome-profile/
-chrome-extension/
-ignore/
-AGENTS.md
-forum_scraper.py
 
 # 게시판 프로젝트
 chroma_db/
