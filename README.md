@@ -1,147 +1,229 @@
+# 개인 일정 관리 AI 웹앱
 
+## 프로젝트 소개
 
-# 프로젝트 소개
-LLM 활용 기술을 배우는 과제입니다. RAG, MCP, Agent가 실제 서비스 기능으로 어떻게 연결되는지 직접 구현해 보는 것입니다.
+목표와 마감일을 입력하고 안내문이나 메모를 추가하면, AI가 자료를 찾아 출처와 함께 답하거나 준비 계획을 제안합니다. 서버는 활동 시간과 기존 일정을 바탕으로 작업 시간을 배치합니다. 사용자는 주간 캘린더에서 계획을 검토하고 확정한 뒤, 완료한 구간을 표시하고 남은 작업을 재계획할 수 있습니다.
 
-# 사용 기술
-- Frontend : React 19, React DOM, JavaScript/JSX
-- Server : Node.js, Vite 8
-- Backend : Python, Flask 3, psycopg 3, python-dotenv
-- DB : PostgreSQL 17, Docker compose, pgvector
+AI 게시판 도우미 과제의 게시글·댓글을 개인용 목표·메모로 적용했습니다. 예제 데이터는 목표 32개, 메모 20개, 일반 약속 20개, 참고 파일 4개를 제공합니다. RAG 검색과 Agent 실행 반복은 프로젝트 코드에서 구현했습니다.
 
-# 실행 방법 
+## 사용 기술
 
-## 일정 관리 웹앱 실행
+| 영역 | 기술 |
+| --- | --- |
+| 화면 | React 19, JavaScript/JSX, Vite 8 |
+| API와 저장소 | Python, Flask 3, psycopg 3, PostgreSQL 17, pgvector, Docker Compose |
+| AI와 문서 처리 | OpenAI Python SDK, `gpt-6-luna`, `text-embedding-3-small`, MCP Python SDK(stdio), pypdf |
 
-주간 캘린더, 목표 목록·상세·작성, 메모, 기본 활동 시간을 제공합니다. 아래 명령은 Windows PowerShell에서 프로젝트 루트를 기준으로 합니다. Docker Desktop, Python, Node.js가 필요합니다.
+## 실행 방법과 환경 변수
+
+Python 3.11 이상, Node.js 20.19 이상(20.x) 또는 22.12 이상, Docker와 Compose가 필요합니다. 다음 명령은 Windows PowerShell에서 프로젝트 루트를 기준으로 실행합니다.
 
 ### 처음 한 번
 
 ```powershell
-# 로컬 DB 접속 정보 생성 (.env가 없을 때만)
-if (-not (Test-Path .env)) {
-  python -c "from pathlib import Path; from secrets import token_hex; Path('.env').open('x').write('DATABASE_URL=postgresql://calendar:' + token_hex(24) + '@127.0.0.1:5432/calendar\n')"
-}
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-cd frontend; npm install; cd ..
+Push-Location frontend
+npm install
+Pop-Location
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-### 실행 (터미널 3개)
+`.env`를 열고 `REPLACE_WITH_RANDOM_HEX`를 임의의 16진수 비밀번호로 바꿉니다. Docker Compose의 기본 DB는 아래 URL 형식을 사용합니다. `DATABASE_URL`은 Flask, MCP 서버, 마이그레이션·seed 명령에서도 읽습니다. AI 응답과 자료 색인을 사용하려면 `OPENAI_API_KEY`에 본인의 키를 설정합니다.
+
+```dotenv
+DATABASE_URL=postgresql://calendar:REPLACE_WITH_RANDOM_HEX@127.0.0.1:5432/calendar
+OPENAI_API_KEY=
+```
 
 ```powershell
-# 1) DB 기동 → 마이그레이션 → 빈 DB일 때만 seed (데이터가 있으면 거부되는 것이 정상)
 docker compose up -d --wait
 .venv\Scripts\python.exe -m backend.migrate
 .venv\Scripts\python.exe -m backend.seed
+.venv\Scripts\python.exe -m backend.seed --attachments
+```
 
-# 2) API 서버: http://127.0.0.1:5000
+기본 seed는 목표나 일정이 있는 DB에서는 적재를 거부합니다. `--attachments`는 기존 seed 목표에 파일을 연결합니다. 등록된 자료의 색인은 API 서버의 워커가 처리합니다.
+
+### 한 줄 실행
+
+```powershell
+.venv\Scripts\python.exe run.py
+```
+
+브라우저에서 `http://localhost:5173`을 엽니다. `run.py`가 DB, Flask, Vite를 띄우고 Vite의 `/api` 프록시를 Flask에 연결합니다. Ctrl+C로 Flask와 Vite를 종료합니다. DB는 기본 설정에서 계속 실행되며 `docker compose stop`으로 데이터를 유지한 채 정지할 수 있습니다.
+
+| `config.toml` 항목 | 기본값 | 용도 |
+| --- | --- | --- |
+| `db.enabled` | `true` | Compose로 DB를 기동합니다. `false`이면 가동 중인 DB를 사용합니다. |
+| `db.stop_on_exit` | `false` | Compose로 기동한 DB를 종료 시 정지할지 지정합니다. |
+| `backend.host` | `127.0.0.1` | Flask 호스트 |
+| `backend.port` | `5000` | Flask 포트와 Vite 프록시 대상 포트 |
+| `backend.python` | 빈 문자열 | 실행할 Python 경로. 비우면 프로젝트의 `.venv`를 사용합니다. |
+| `frontend.host` | `localhost` | Vite 호스트 |
+| `frontend.port` | `5173` | Vite 포트 |
+
+다른 설정 파일을 쓰려면 `run.py --config my.toml`로 실행합니다. 수동 실행 때 Vite 프록시 대상을 바꾸려면 Vite를 띄우는 터미널에서 `API_TARGET`에 Flask URL을 설정합니다.
+
+### 수동 실행
+
+설치와 초기 DB 구성을 마친 뒤 프로젝트 루트에서 터미널 세 개를 사용합니다.
+
+```powershell
+# 터미널 1
+docker compose up --wait -d
+# 터미널 2
 .venv\Scripts\python.exe -m flask --app backend.app:create_app run --host 127.0.0.1 --port 5000 --no-reload
-
-# 3) 화면: http://localhost:5173 (/api는 5000으로 proxy)
-cd frontend; npm run dev
+# 터미널 3
+Set-Location frontend
+npm run dev
 ```
 
-브라우저에서 `http://localhost:5173`을 엽니다.
+## 웹 화면 설명
 
-### 한 번에 실행 (run.py)
+| 화면 | 할 수 있는 일 |
+| --- | --- |
+| 주간 캘린더 | 서울 시간 기준으로 일반 약속과 준비 구간을 확인합니다. 약속을 추가·수정·삭제하고 준비 구간의 완료 여부를 바꿉니다. |
+| 목표 목록·상세 | 제목·본문·태그·마감을 관리합니다. 메모와 참고 파일을 추가하고 색인 상태, 준비 작업, 완료 개수를 봅니다. AI 요약과 계획·재계획을 시작할 수 있습니다. |
+| 활동 시간 | 요일별 활동 시간대를 설정합니다. 목표별 설정이 없으면 기본 활동 시간을 사용합니다. |
+| AI 도우미 | 전체 또는 선택한 목표의 대화에서 자료를 질문하고 사용 도구와 출처를 확인합니다. 자연어로 만든 약속은 초안 카드에서 저장합니다. |
+| 계획 초안 검토 | 작업·선후관계·준비 구간을 편집하고 부족 시간과 재계획 변경 내역을 확인합니다. 확정하면 작업과 일정이 캘린더에 반영됩니다. |
 
-마이그레이션·seed를 마친 뒤에는 아래 한 줄로 DB, API, 화면을 함께 띄웁니다. Ctrl+C를 누르면 API와 화면이 함께 종료되고, 셋 중 하나가 죽어도 나머지가 닫힙니다.
+## API 목록
 
-```powershell
-.venv\Scripts\python.exe run.py                       # config.toml 사용
-.venv\Scripts\python.exe run.py --config my.toml      # 다른 설정 파일
-```
+경로의 `<uuid:…>`에는 해당 리소스의 UUID를 넣습니다.
 
-`config.toml`에서 포트·호스트, Docker DB 사용 여부(`db.enabled`), 종료 시 DB 정지(`db.stop_on_exit`), Python 경로를 바꿉니다. 화면의 `/api` 프록시는 `backend` 포트를 자동으로 따라갑니다. 비밀값은 계속 `.env`에 둡니다.
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| GET | `/api/goals` | 목표 목록 조회 |
+| POST | `/api/goals` | 목표 생성 |
+| GET | `/api/goals/<uuid:goal_id>` | 목표 상세와 작업·메모·자료·활동 시간 조회 |
+| PATCH | `/api/goals/<uuid:goal_id>` | 목표 수정 |
+| GET | `/api/goals/<uuid:goal_id>/deletion-preview` | 목표 삭제에 포함되는 데이터 확인 |
+| DELETE | `/api/goals/<uuid:goal_id>` | 확인 후 목표와 종속 데이터 삭제 |
+| POST | `/api/goals/<uuid:goal_id>/notes` | 추가 메모 등록 |
+| PATCH | `/api/goals/<uuid:goal_id>/notes/<uuid:note_id>` | 추가 메모 수정 |
+| DELETE | `/api/goals/<uuid:goal_id>/notes/<uuid:note_id>` | 추가 메모 삭제 |
+| POST | `/api/goals/<uuid:goal_id>/files` | 참고 파일 한 개 업로드 |
+| GET | `/api/goals/<uuid:goal_id>/files/<uuid:file_id>` | 첨부 정보와 색인 상태 조회 |
+| GET | `/api/goals/<uuid:goal_id>/files/<uuid:file_id>/content` | 원본 파일 다운로드 |
+| DELETE | `/api/goals/<uuid:goal_id>/files/<uuid:file_id>` | 첨부 파일 삭제 |
+| POST | `/api/goals/<uuid:goal_id>/sources/<uuid:source_id>/retry` | 색인에 실패한 자료 재시도 |
+| GET | `/api/events` | `from`과 `to` 사이의 기간과 겹치는 일정 목록 조회 |
+| POST | `/api/events` | 일반 약속 생성 |
+| GET | `/api/events/<uuid:event_id>` | 일정 상세 조회 |
+| PATCH | `/api/events/<uuid:event_id>` | 일정 수정 |
+| PATCH | `/api/events/<uuid:event_id>/completion` | 준비 구간의 완료 상태 변경 |
+| DELETE | `/api/events/<uuid:event_id>` | 일정 삭제 |
+| GET | `/api/availability` | 기본 활동 시간 조회 |
+| PUT | `/api/availability` | 기본 활동 시간 설정 |
+| PUT | `/api/goals/<uuid:goal_id>/availability` | 목표별 활동 시간 설정 |
+| DELETE | `/api/goals/<uuid:goal_id>/availability` | 목표별 설정을 지우고 기본 활동 시간으로 복귀 |
+| GET | `/api/conversations` | `goal_id` 또는 `scope=global` 범위의 대화 목록 조회 |
+| POST | `/api/conversations` | 목표 또는 전체 범위 대화 생성 |
+| GET | `/api/conversations/<uuid:conversation_id>/messages` | 대화 메시지 조회 |
+| POST | `/api/agent/run` | 지정 유형 또는 `auto`로 AI 요청 실행 |
+| POST | `/api/rag/ask` | 같은 Agent를 `ask` 유형으로 실행 |
+| GET | `/api/plan-proposals/<uuid:proposal_id>` | 계획 초안 조회 |
+| PATCH | `/api/plan-proposals/<uuid:proposal_id>` | 초안 작업과 배치 편집 |
+| POST | `/api/plan-proposals/<uuid:proposal_id>/commit` | 초안 확정 및 작업·일정 저장 |
 
-### 2단계 실행 (문서 색인과 검색)
+## 데이터 구조
 
-로컬 `.env`에 `OPENAI_API_KEY`를 설정하고 위 명령으로 Flask를 실행합니다. 실패한 자료를 일괄 재등록하면 실행 중인 Flask 워커가 색인합니다. 한 목표로 범위를 좁히려면 `--goal-id <UUID>`를 추가합니다.
+| 테이블 | 핵심 관계 |
+| --- | --- |
+| `goals`, `notes`, `files` | 목표 한 개에 메모와 참고 파일 여러 개를 연결합니다. 목표는 본문·태그·마감을, 파일은 서버 로컬 원본의 저장 키를 보관합니다. |
+| `tasks`, `task_dependencies`, `events` | 목표의 준비 작업에 같은 목표 내 선행 작업을 연결합니다. 작업 하나를 여러 준비 구간으로 배치할 수 있으며 일반 약속의 목표·작업 ID는 비어 있습니다. |
+| `availability_settings`, `availability_windows` | 기본 또는 목표별 설정에 요일별 활동 구간을 연결합니다. |
+| `knowledge_sources`, `chunks` | 목표 본문·메모·파일을 각각 출처로 관리합니다. 출처에 속한 조각에는 텍스트, 페이지 번호, 버전, 벡터가 있습니다. |
+| `conversations`, `messages` | 목표 또는 전체 범위의 대화에 요청·응답과 인용·사용 도구·경고를 저장합니다. |
+| `agent_runs`, `agent_steps` | 실행 이력에서 요청·응답 메시지를 참조하고 모델 및 도구 호출 단계의 소요 시간과 상태를 기록합니다. |
+| `plan_proposals` | 목표와 Agent 실행에 연결한 초안의 작업·배치·기준 버전·만료 시각을 저장합니다. |
+| `file_deletions` | DB에서 연결을 제거한 로컬 원본을 정리하는 대기열입니다. |
 
-```powershell
-.venv\Scripts\python.exe -m backend.rag_index --retry-failed
-```
+## RAG 구현 방식
 
-### 3단계 실행 (MCP 도구)
+1. **색인.** 목표의 제목·본문·태그, 추가 메모, TXT·MD·텍스트 PDF를 검색에 사용합니다. 텍스트는 최대 1,000자씩 자르고 이어지는 조각은 150자씩 겹칩니다. 끝부분 200자 안에 문단 경계가 있으면 그곳에서 자릅니다. PDF는 페이지마다 따로 분할해 페이지 번호를 보존합니다.
+2. **임베딩과 저장.** `text-embedding-3-small`로 조각의 벡터를 생성해 PostgreSQL의 pgvector `vector(1536)` 컬럼에 저장합니다.
+3. **검색.** 같은 모델로 질문을 임베딩한 뒤 현재 버전의 `ready` 조각만 비교합니다. 선택된 목표 대화에서는 해당 목표로 한정합니다. 검색 도구는 태그와 작성 시각 범위 필터도 받습니다. 코사인 유사도 0.30 이상인 결과 중 높은 점수 순으로 최대 5개를 반환합니다.
+4. **근거 판정.** 검색은 임계값 이상인 조각이 없으면 `evidence.sufficient=false`(`NO_RELEVANT_MATCHES`)를 반환합니다. Agent는 별도로 답변에 유효한 자료 인용 또는 일정 조회 결과가 있는지 확인하며, 근거가 부족하면 `INSUFFICIENT_EVIDENCE`를 표시합니다. 출처에는 목표 제목이나 파일명, PDF 페이지, 발췌가 포함됩니다.
+5. **백그라운드 처리.** Flask 색인 워커가 처리 중인 자료를 읽고, 작업한 버전이 여전히 최신이면 조각을 교체해 `ready`로 바꿉니다. 추출이나 임베딩에 실패하면 사유와 함께 `failed`로 남깁니다. 화면의 재시도 버튼이나 `.venv\Scripts\python.exe -m backend.rag_index --retry-failed`로 다시 처리할 수 있습니다. CLI에 `--goal-id <UUID>`를 붙이면 한 목표로 제한합니다.
 
-의존성을 추가한 뒤 `.venv\Scripts\python.exe -m pip install -r backend\requirements.txt`를 다시 실행합니다.
-MCP 클라이언트에서 프로젝트 루트를 작업 디렉터리로 지정하고 아래 명령을 stdio 서버로 실행합니다. 서버의 표준 출력은 MCP 메시지용입니다.
+## MCP tool 목록
+
+| 도구 | 입력 | 출력과 용도 |
+| --- | --- | --- |
+| `search_knowledge` | `query`, 선택 `goal_id`·`tags`·`created_from`·`created_to` | 관련 조각·점수·인용, 조회할 수 없는 출처, 근거 유무를 반환합니다. 자료 질문과 계획 근거에 사용합니다. |
+| `get_goal` | `goal_id` | 목표 상세, 준비 작업, 메모, 첨부·색인 상태, 활동 시간을 조회합니다. |
+| `list_events` | `from`, `to`, 선택 `goal_id` | 요청 기간과 겹치는 일정 목록을 조회합니다. 질문에 답하거나 계획·약속의 충돌을 확인할 때 사용합니다. |
+| `schedule_tasks` | `goal_id`, `mode`(`plan`/`replan`), `tasks`(작업 정보·예상 시간·선후관계·근거) | 배치 구간, 부족 시간, 변경 내역과 경고를 계산합니다. 실제 작업과 일정의 저장은 앱의 확정 API에서 처리합니다. |
+
+도구는 성공 시 `{ok, data, error}`의 `data`에 결과를, 실패 시 `error`에 코드·메시지·상세 정보를 반환합니다. Agent가 필요한 시점에 서버를 실행합니다. 별도 MCP 클라이언트에 연결하려면 프로젝트 루트를 작업 디렉터리로 지정하고 다음 명령을 stdio 서버로 등록합니다.
 
 ```powershell
 .venv\Scripts\python.exe -m backend.mcp_server
 ```
 
-별도 Inspector 없이 확인하려면 DB를 켜고 `.venv\Scripts\python.exe -m unittest backend.tests.test_phase3.PhaseThreeTests.test_stdio_four_tools_and_shared_http_shapes -v`를 실행합니다. 테스트는 격리 스키마와 가짜 임베딩을 사용합니다.
+## Agent 처리 흐름
 
-### 4단계 실행 (대화와 AI 요청)
-
-`OPENAI_API_KEY`를 설정하고 마이그레이션을 적용한 뒤 Flask를 실행합니다. 아래 예시는 실제 `gpt-6-luna`로 전체 대화의 저장된 일정을 조회합니다.
-
-```powershell
-$conversation = Invoke-RestMethod http://127.0.0.1:5000/api/conversations -Method Post -ContentType 'application/json' -Body '{"goal_id":null}'
-$body = @{ conversation_id = $conversation.id; type = 'auto'; message = '이번 주 일정이 있나요?' } | ConvertTo-Json
-Invoke-RestMethod http://127.0.0.1:5000/api/agent/run -Method Post -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) | ConvertTo-Json -Depth 8
+```text
+요청 및 대화 범위 확인 → 요청 유형 선택 → 모델이 도구 요청
+→ 서버가 범위와 입력 검증 → stdio MCP 실행 → 결과를 모델에 전달
+→ 추가 호출 또는 최종 응답 → 인용 검증 및 실행 이력 기록
 ```
 
-목표 요약을 확인하려면 해당 목표 ID로 대화를 만들고 `type=summarize`를 사용합니다. `type=event`는 일반 약속 초안을 반환하며, 확인한 초안은 화면에서 저장합니다.
+- **분류와 실행 한도.** `auto`에서는 모델이 `ask`, `summarize`, `plan`, `replan`, `event` 중 하나를 선택합니다. 수정할 초안이 지정되면 그 초안의 계획 유형을 사용합니다. 직접 구현한 반복은 분류를 포함해 모델 최대 6회, 실제 도구 실행 최대 8회, 요청 전체 90초로 제한합니다. 동일 도구·인자가 반복되면 이전 결과를 재사용하고 반복을 제한합니다.
+- **도구 요건.** 질문 답변은 검증된 인용이나 성공한 일정 조회, 목표 요약은 `get_goal`과 검증된 인용이 필요합니다. 새 계획과 재계획은 `get_goal`, `list_events`, `schedule_tasks`가 성공해야 하며 `search_knowledge`로 자료를 참고할 수 있습니다. 약속 초안은 `list_events`로 해당 시간 범위의 겹침을 확인합니다.
+- **범위와 인용.** 서버는 도구 인자의 목표 ID를 대화 범위에 맞춰 강제합니다. 계획·재계획과 일반 약속 등록의 일정 조회는 충돌 검사를 위해 전체 일정을 봅니다. 응답과 작업의 구조화된 인용은 실제로 모델에 전달한 출처·조각만 채택하고, 응답 저장 전에 읽은 자료의 변경 여부도 확인합니다.
+- **계획 제안에서 확정까지.** 모델이 작업·예상 시간·선후관계를 제안하면 서버가 마감 전 활동 시간에서 기존 일정과 충돌하지 않는 구간을 계산합니다. 사용자가 초안 화면이나 대화에서 수정한 뒤 확정하면 서버가 버전·충돌·부족분 수락 여부를 재검사하고 한 트랜잭션으로 반영합니다. 재계획은 완료 구간을 보존하고 남은 분량을 배치합니다.
 
-### 5단계 실행 (계획 제안과 확정)
+## 통합 시나리오 실행 결과
 
-아래 PowerShell 예시는 마감과 활동 시간이 설정돼 있고 아직 작업이 없는 목표에 계획을 요청합니다. `$goalId`에 검증에 사용할 목표 UUID를 넣으세요. 첫 블록에서 제안을 조회하고 일정을 검토한 뒤, 저장할 경우에만 두 번째 블록을 실행하세요.
+5·6단계 검증에서 실제 모델과 브라우저로 다음 흐름을 확인했습니다.
+
+1. 목표에 자료를 첨부하고 색인이 `ready`가 된 뒤, 질문과 요약에서 RAG 인용을 확인했습니다.
+2. AI 계획이 MCP 도구 네 개를 사용해 초안을 만들었습니다. 검토 화면에서 편집과 작업 추가가 가능했고, 겹치는 구간을 제안에 저장할 때 `409 EVENT_CONFLICT`가 반환됐습니다.
+3. 대화에서 초안을 수정하자 이전 초안이 `expired`가 됐습니다. 사용자가 확정한 뒤 작업과 일정이 저장됐고, 준비 구간 완료를 체크하자 목표의 진행률이 갱신됐습니다.
+4. 재계획에서 완료 구간을 보존하고 미완료 분량만 다시 배치하는 것을 확인했습니다.
+
+## 테스트 질문 5개와 결과
+
+2026-12-14에 `run.py` 기본 설정과 실제 `gpt-6-luna`·`text-embedding-3-small`로 실행했습니다. seed 목표 ‘알고리즘 발표 준비’를 복제하고 본문·태그·마감·메모 3개와 `algorithm-presentation-notice.md`를 포함한 검증용 목표의 대화에서 진행했습니다.
+
+| 번호 | 질문 | 유형·실행 상태 | 사용 도구 | 시간 | 판정 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 발표 안내문에서 마감과 발표 조건을 찾아줘. | `ask` · `succeeded` | `search_knowledge` | 15.2초 | 통과 |
+| 2 | 이 목표의 본문과 추가 메모를 요약해 줘. (AI 요약) | `summarize` · `succeeded` | `get_goal`, `search_knowledge` | 13.2초 | 통과 |
+| 3 | 금요일 14시까지 발표 준비 일정을 잡아줘. | `plan` · `succeeded`, 초안 | `get_goal`, `list_events`, `search_knowledge`, `schedule_tasks` | 48.4초 | 통과 |
+| 4 | 못 끝낸 슬라이드 작업을 반영해 남은 계획을 바꿔줘. | `replan`(`auto` 분류) · `succeeded`, 초안 | `get_goal`, `list_events`, `search_knowledge`, `schedule_tasks` | 38.8초 | 통과, 답변 본문에 내부 ID 노출 |
+| 5 | 첨부하지 않은 행사 안내문에서 준비물을 찾아줘. | `ask` · `succeeded` | `search_knowledge` | 13.0초 | 부분 통과 |
+
+1. **마감과 발표 조건.** 12/18(금) 13:00 PDF 제출, 14:00~16:00 발표, 발표 10분과 질의응답 5분, 슬라이드 8~12장 등의 조건을 안내문 조각 2개와 함께 답했습니다.
+2. **목표 요약.** 목표 본문, 안내문 요구사항과 메모 3개를 포함했습니다. 인용 5개를 표시하고 확인한 부분을 요약했다고 밝혔습니다.
+3. **발표 준비 일정.** 9개 작업을 기존 일정과 겹치지 않는 12개 구간으로 배치했고 부족분은 없었습니다. 모델은 안내문의 발표 당일 프로젝터 점검 시각과 12/16 14:00으로 잡힌 배치가 다르다고 알렸습니다. 확정 후에 작업 9개와 일정 12개가 생성됐습니다.
+4. **남은 계획 재조정.** 완료 작업 3개를 재배치 대상에서 제외하고 완료 구간 4개를 보존했습니다. 180분짜리 슬라이드 작업은 이미 완료된 30분을 빼고 150분만 배치했습니다. 교체 대상은 미완료 구간 8개였고, 답변 본문에 목표와 안내문의 내부 UUID가 노출됐습니다.
+5. **첨부하지 않은 안내문.** 첨부된 발표 안내문을 질문의 행사 안내문으로 해석해 준비물을 인용과 함께 답했습니다. 실제 첨부를 인용했지만 질문에서 지정한 자료가 첨부되지 않았다는 점을 짚지 않았습니다. 12월 12일에 같은 질문을 했을 때는 `limited`와 `INSUFFICIENT_EVIDENCE`가 반환됐습니다.
+
+## 구현하며 배운 점
+
+<!-- 사용자 작성 -->
+
+-
+
+## 한계점과 개선 아이디어
+
+| 관찰된 한계 | 개선 아이디어 |
+| --- | --- |
+| 실제 모델은 같은 질문에서도 다른 결과를 냅니다. 5번에서는 비슷한 첨부 자료를 질문이 지정한 자료로 해석했습니다. | 지정한 자료를 찾을 수 없으면 먼저 그 사실을 밝히고, 유사 자료를 쓸 때는 실제 파일명을 붙이도록 지시하고 검증합니다. |
+| 검색 전 범위에 코사인 점수 0.30을 동일하게 적용합니다. 임계값 통과만으로 질문의 모든 조건을 뒷받침하는지는 알 수 없습니다. | 근거가 있는 질문과 없는 질문을 함께 평가해 임계값과 상위 결과의 적합성을 조정합니다. |
+| 구조화된 인용 검증과 별개로 4번의 자유 서술 본문에 내부 ID가 노출됐습니다. 가짜 모델 기반 테스트는 이 출력 형식을 놓쳤습니다. | 해당 형식을 회귀 사례에 추가하고, 본문에서 내부 식별자가 노출되는지 확인합니다. |
+| 약속 초안의 저장 완료 상태가 화면에만 남습니다. 대화를 다시 열면 같은 약속을 저장할 수 있습니다. | 서버에 초안과 확정된 일정의 연결을 저장해 중복 저장을 방지합니다. |
+| 계획 초안은 생성 30분 뒤 만료됩니다. 로컬 단일 사용을 전제로 하며 첨부 원본도 실행한 PC에 저장됩니다. | 장시간 검토 뒤 입력을 복구하는 흐름과 로컬 원본 백업이 필요합니다. 여러 사용자를 지원하려면 인증과 데이터 분리가 필요합니다. |
+
+## API 직접 호출 예
+
+기본 설정에서 실행 중인 서버의 목표 첫 페이지를 조회합니다.
 
 ```powershell
-$api = 'http://127.0.0.1:5000/api'
-$goalId = '<목표 UUID>'
-@{ goal_id = $goalId } | ConvertTo-Json -Compress | curl.exe --fail-with-body -sS -H 'Content-Type: application/json' --data-binary '@-' "$api/conversations" | Set-Variable reply
-$conversation = $reply | ConvertFrom-Json
-$request = @{ conversation_id = $conversation.id; type = 'plan'; message = 'Create a preparation plan for this goal.' }
-$result = $request | ConvertTo-Json -Compress | curl.exe --fail-with-body -sS -H 'Content-Type: application/json' --data-binary '@-' "$api/agent/run" | ConvertFrom-Json
-if (-not $result.proposal_id) { throw "제안을 만들지 못했습니다. $($result.message.content)" }
-$proposalUrl = "$api/plan-proposals/$($result.proposal_id)"
-$draft = curl.exe --fail-with-body -sS $proposalUrl | ConvertFrom-Json
-$draft | ConvertTo-Json -Depth 12
+curl.exe --fail-with-body -sS "http://127.0.0.1:5000/api/goals?limit=5&offset=0"
 ```
-
-제안이 `partial`이면 `shortfalls`에서 부족한 작업과 시간을 확인하세요. 부족분을 수락하는 경우에만 다음 명령의 `accept_partial`을 `$true`로 바꾸세요.
-
-```powershell
-$commit = @{ goal_version = $draft.goal_version; confirm = $true; accept_partial = $false }
-$commit | ConvertTo-Json -Compress | curl.exe --fail-with-body -sS -H 'Content-Type: application/json' --data-binary '@-' "$proposalUrl/commit"
-```
-
-저장된 미완료 작업의 제목, 예상 시간 또는 의존성을 바꾸려면 목표에서 AI 재계획을 요청한 뒤 제안 화면에서 수정하고 확정하세요. 완료한 구간은 유지되며, 일부를 이미 완료한 작업은 예상 시간과 의존성을 유지합니다.
-
-### 테스트
-
-```powershell
-.venv\Scripts\python.exe -m unittest discover -s backend\tests -v   # DB가 켜져 있어야 함
-cd frontend; npm test; npm run build
-```
-
-### 종료
-
-- Flask·Vite 터미널에서 `Ctrl+C`, DB는 `docker compose stop`.
-- `docker compose down -v`는 seed를 포함한 DB 데이터를 모두 지웁니다.
-
-- 실행 방법과 환경 변수
-
-- 웹 화면 설명
-
-- API 목록
-
-- 데이터 구조
-
-- RAG 구현 방식
-
-- MCP tool 목록
-
-- Agent 처리 흐름
-
-- 통합 시나리오 실행 결과
-
-- 테스트 질문 5개와 결과
-
-- 구현하며 배운 점
-
-- 한계점과 개선 아이디어
