@@ -249,6 +249,7 @@ def test_numbered_post_uses_only_that_post(app, models, question):
     # 회귀: "7번 게시글 요약해줘"에 다른 글의 조각 4개가 근거로 잡혔다. 번호·링크가 있으면 의미 검색을 하지 않는다.
     target = numbered_posts(app)
     assert target['id'] == '7'
+    models.ids.append(target['id'])  # 모의 모델이 근거 밖 '99'와 실제 근거 '7'을 함께 출처로 낸다.
     models.tool = ('summarize_thread', {'post_id': '7', 'scope': 'full'})
     response = compare(app, question)
     assert response.status_code == 200, response.get_data(as_text=True)
