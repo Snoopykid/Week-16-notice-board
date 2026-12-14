@@ -1,8 +1,6 @@
 {% extends "base.html" %}
 {% block title %}상세{% endblock %}
 {% block script %}
-<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js" defer></script>
 <script src="{{ url_for('static', filename='js/detail.js') }}" defer></script>{% endblock %}
 {% block content %}
 <a class="link typo-label1" href="/"><i class="icon" data-icon="arrow-left"></i> 목록</a>
@@ -12,16 +10,7 @@
   <h1 id="title" class="typo-title2"></h1>
   <div id="meta" class="meta typo-label2"></div>
   <div class="summary">
-    <button id="summary-button" class="btn btn-ai typo-label1" type="button"><i class="icon" data-icon="sparkle"></i><span>AI 요약</span></button>
-    <div id="summary-loading" class="skeleton" role="status" aria-label="요약하는 중" hidden><span></span><span></span><span></span></div>
-    <section id="summary-result" class="summary-result" aria-live="polite" hidden>
-      <h2 class="typo-label1">AI 요약</h2>
-      <div id="summary-text" class="typo-body2"></div>
-    </section>
-    <div id="summary-error" class="summary-error" role="alert" hidden>
-      <div class="error typo-body2"></div>
-      <button class="btn btn-secondary typo-label1" type="button"><i class="icon" data-icon="refresh"></i>다시 시도</button>
-    </div>
+    <button id="summary-button" class="btn btn-ai typo-label1" type="button"><i class="icon icon-geuri" aria-hidden="true"></i><span>그리 AI 요약</span></button>
   </div>
   <div id="body" class="body typo-body1-reading"></div>
 

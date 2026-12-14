@@ -3,8 +3,6 @@
 {% block script %}<script src="{{ url_for('static', filename='js/write.js') }}" defer></script>{% endblock %}
 {% block header_action %}{% endblock %}
 {% block content %}
-<div class="write-layout">
-<section>
 <a class="back-link typo-label1" href="/"><i class="icon" data-icon="arrow-left"></i>목록으로</a>
 <header class="write-head">
   <h1 class="typo-title3">어떤 글을 쓰시나요?</h1>
@@ -59,14 +57,56 @@
     </div>
   </div>
   <div id="write-error" class="error typo-body2" hidden></div>
+  <button class="btn btn-ai btn-block typo-label1" type="button" id="check-button"><i class="icon icon-geuri" aria-hidden="true"></i><span>그리 AI로 점검</span></button>
   <button class="btn btn-primary btn-block typo-label1" type="submit">게시하기</button>
 </form>
-</section>
-<aside class="ai-panel" aria-labelledby="ai-panel-title">
-  <h2 id="ai-panel-title" class="typo-heading2"><i class="icon" data-icon="sparkle"></i> AI 점검</h2>
-  <div class="ai-empty">
-    <p class="typo-body2 muted">AI 점검은 아직 준비 중이에요.</p>
+{% endblock %}
+{% block assistant_check %}
+<div class="assistant-tabs typo-label1" role="tablist">
+  <button type="button" role="tab" aria-selected="true" data-tab="check-panel">AI 점검</button>
+  <button type="button" role="tab" aria-selected="false" data-tab="ask-panel">질문하기</button>
+</div>
+<div id="check-panel" class="check-panel">
+  <div id="check-empty" class="ask-intro ai-empty">
+    <img src="{{ url_for('static', filename='img/geuri.svg') }}" alt="" width="96" height="96">
+    <p class="typo-headline1">글을 쓰고<br>[그리 AI로 점검]을 눌러 보세요</p>
   </div>
-</aside>
+  <div id="check-loading" class="ask-loading check-loading typo-body2 muted" role="status" hidden>
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="{{ url_for('static', filename='img/geuri.svg') }}">
+      <img src="{{ url_for('static', filename='img/geuri-loading.svg') }}" alt="" width="56" height="56">
+    </picture>
+    점검하는 중이에요...
+  </div>
+  <div id="check-error" class="check-block" hidden>
+    <div class="error typo-body2"></div>
+    <button type="button" class="btn btn-secondary typo-label1"><i class="icon" data-icon="refresh"></i>다시 시도</button>
+  </div>
+  <div id="check-result" class="check-result" aria-live="polite" hidden>
+    <div id="check-level" class="dup-level typo-label1" hidden><i class="icon"></i><span></span></div>
+    <p id="check-answer" class="typo-body2"></p>
+    <section id="check-posts" hidden>
+      <h3 class="typo-headline2">관련 글</h3>
+      <ul class="check-links typo-body2"></ul>
+    </section>
+    <section id="check-title" hidden>
+      <h3 class="typo-headline2">추천 제목</h3>
+      <p class="typo-body2"></p>
+      <button type="button" class="btn btn-secondary typo-label1">제목 적용</button>
+    </section>
+    <section id="check-tags" hidden>
+      <h3 class="typo-headline2">추천 태그</h3>
+      <div class="tags"></div>
+      <button type="button" class="btn btn-secondary typo-label1">태그 적용</button>
+    </section>
+    <section id="check-failures" hidden>
+      <h3 class="typo-headline2">실패한 작업</h3>
+      <div class="error typo-body2"></div>
+    </section>
+    <details id="check-tools" class="tool-details">
+      <summary class="typo-label1"><i class="icon" data-icon="chevron-right"></i>사용한 tool 보기</summary>
+      <div class="tags"></div>
+    </details>
+  </div>
 </div>
 {% endblock %}

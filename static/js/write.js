@@ -150,6 +150,59 @@ $(function () {
     run(command);
   });
 
+  // AI 점검
+  const levels = {
+    low: ['circle-check-fill', '중복 가능성 낮음'],
+    medium: ['triangle-exclamation-fill', '비슷한 글이 있어요'],
+    high: ['circle-close-fill', '거의 같은 글이 있어요']
+  };
+  let suggested = { title: '', tags: [] };
+
+  function showResult(result) {
+    suggested = { title: result.title, tags: result.tags };
+
+    const level = result.duplicate && levels[result.duplicate.level];
+    $('#check-level').prop('hidden', !level);
+    if (level) {
+      $('#check-level').attr('class', 'dup-level typo-label1 is-' + result.duplicate.level);
+      $('#check-level i').attr('data-icon', level[0]);
+      $('#check-level span').text(level[1]);
+    }
+    $('#check-answer').text(result.answer);
+
+    showRun('#check', result);
+
+    $('#check-result').prop('hidden', false);
+    Icons.render(document.getElementById('check-result'));
+  }
+
+  function check() {
+    // 좁은 화면에서는 도우미가 본문 아래에 있어 결과가 보이도록 내려 준다.
+    document.getElementById('assistant').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    showAssistantTab('check-panel');
+    const data = formData($('#write-form')[0]);
+    const button = $('#check-button').prop('disabled', true);
+    button.find('span').text('점검 중...');
+    $('#check-empty, #check-error, #check-result').prop('hidden', true);
+    $('#check-loading').prop('hidden', false);
+    postJson('/api/agent/run', { draft: { title: data.title, body: data.body, tags: data.tags } })
+      .done(showResult)
+      .fail(function (xhr) {
+        $('#check-error .error').text(errorMessage(xhr));
+        $('#check-error').prop('hidden', false);
+      })
+      .always(function () {
+        $('#check-loading').prop('hidden', true);
+        button.prop('disabled', false).find('span').text('그리 AI로 점검');
+      });
+  }
+  $('#check-button, #check-error button').on('click', check);
+  $('#check-title button').on('click', function () { $('#post-title').val(suggested.title); });
+  $('#check-tags button').on('click', function () {
+    const current = $('#post-tags').val().split(',').map(function (tag) { return tag.trim(); }).filter(Boolean);
+    $('#post-tags').val(Array.from(new Set(current.concat(suggested.tags))).join(', '));
+  });
+
   $('#write-form').on('submit', function (event) {
     event.preventDefault();
     const button = $(this).find('button[type=submit]').prop('disabled', true);

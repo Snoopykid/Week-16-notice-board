@@ -73,26 +73,20 @@ $(function () {
     });
   }
 
+  // 요약 결과는 오른쪽 그리 사이드바에 보여준다.
   function summarize() {
-    const button = $('#summary-button').prop('disabled', true);
-    button.find('span').text('요약 중...');
-    $('#summary-result, #summary-error').prop('hidden', true);
-    $('#summary-loading').prop('hidden', false);
-    $.ajax({ url: url + '/summary', method: 'POST' })
-      .done(function (result) {
-        $('#summary-text').text(result.summary);
-        $('#summary-result').prop('hidden', false);
-      })
-      .fail(function (xhr) {
-        $('#summary-error .error').text(errorMessage(xhr));
-        $('#summary-error').prop('hidden', false);
-      })
-      .always(function () {
-        $('#summary-loading').prop('hidden', true);
-        button.prop('disabled', false).find('span').text('AI 요약');
-      });
+    const request = function () {
+      $('#summary-button span').text('요약 중...');
+      return $.ajax({ url: url + '/summary', method: 'POST' })
+        .then(function (result) { return { answer: result.summary, sources: [], grounded: true, plain: true }; })
+        .always(function () { $('#summary-button span').text('그리 AI 요약'); });
+    };
+    if (window.geuri.run('「' + $('#title').text() + '」 요약해줘', request)) {
+      // 좁은 화면에서는 사이드바가 본문 아래에 있어 결과가 보이도록 내려 준다.
+      document.getElementById('assistant').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
-  $('#summary-button, #summary-error button').on('click', summarize);
+  $('#summary-button').on('click', summarize);
 
   const textarea = $('#comment-form textarea')[0];
   function fitTextarea() {
@@ -111,7 +105,7 @@ $(function () {
     const button = $(form).find('button[type=submit]').prop('disabled', true);
     $('#comment-error').prop('hidden', true);
     postJson(url + '/comments', formData(form))
-      .done(function () { $('#summary-result').prop('hidden', true); form.reset(); fitTextarea(); updateComposerAvatar(); load(); })
+      .done(function () { form.reset(); fitTextarea(); updateComposerAvatar(); load(); })
       .fail(function (xhr) { $('#comment-error').text(errorMessage(xhr)).prop('hidden', false); })
       .always(function () { button.prop('disabled', false); });
   });

@@ -1,0 +1,43 @@
+{# 오른쪽 사이드바의 AI 도우미 질문 답변. #}
+<div id="ask-panel" class="ask-panel">
+  <div class="ask-log">
+    <div id="ask-intro" class="ask-intro">
+      <img src="{{ url_for('static', filename='img/geuri.svg') }}" alt="" width="96" height="96">
+      <p class="typo-headline1">그리 AI 도우미예요<br>무엇을 도와드릴까요?</p>
+      <p class="typo-label2 muted">게시판 글을 근거로 답해요.</p>
+    </div>
+    <p id="ask-question" class="ask-question typo-body2" hidden></p>
+    <div id="ask-loading" class="ask-loading typo-body2 muted" role="status" hidden>
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="{{ url_for('static', filename='img/geuri.svg') }}">
+        <img src="{{ url_for('static', filename='img/geuri-loading.svg') }}" alt="" width="56" height="56">
+      </picture>
+      찾는 중이에요...
+    </div>
+    <div id="ask-error" class="check-block" role="alert" hidden>
+      <div class="error typo-body2"></div>
+      <button type="button" class="btn btn-secondary typo-label1"><i class="icon" data-icon="refresh"></i>다시 시도</button>
+    </div>
+    <div id="ask-result" class="check-result" aria-live="polite" hidden>
+      <img id="ask-geuri" alt="" width="56" height="56"
+           data-still="{{ url_for('static', filename='img/geuri.svg') }}"
+           data-play="{{ url_for('static', filename='img/geuri-answer.svg') }}">
+      <div id="ask-answer" class="answer typo-body2"></div>
+      <section id="ask-sources" hidden>
+        <h2 class="typo-label1">참고한 글</h2>
+        <ul class="check-links typo-body2"></ul>
+      </section>
+    </div>
+  </div>
+  <div class="ask-dock">
+    <div class="ask-examples" role="group" aria-label="예시 질문">
+      <button type="button" class="ask-example typo-body2">프로세스와 스레드 차이를 설명한 글을 찾아줘</button>
+      <button type="button" class="ask-example typo-body2">버디 시스템의 단점을 다룬 글을 찾아줘</button>
+      <button type="button" class="ask-example typo-body2">임베딩 모델 교체 방법이 나온 글을 찾아줘</button>
+    </div>
+    <form id="ask-form" class="ask-composer">
+      <textarea id="ask-input" class="typo-body1" rows="2" maxlength="1000" aria-label="질문" placeholder="게시판에 물어보기" required></textarea>
+      <button class="ask-send" type="submit" aria-label="질문하기"><i class="icon" data-icon="arrow-left"></i></button>
+    </form>
+  </div>
+</div>

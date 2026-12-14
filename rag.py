@@ -14,6 +14,8 @@ MAX_PER_POST = 2
 OVERFETCH = 3  # 글당 제한으로 빠지는 만큼 넉넉히 가져온다.
 # 1위 chunk가 이보다 멀면 LLM을 부르지 않는다. 그 이하는 LLM도 근거를 판단한다.
 MAX_DISTANCE = 0.48
+# 이보다 먼 chunk의 글은 출처로 보여주지 않는다. LLM에는 그대로 넘긴다 (0060).
+MAX_SOURCE_DISTANCE = 0.50
 NO_EVIDENCE = "근거가 부족합니다"
 
 SYSTEM_PROMPT = f"""당신은 개발 블로그 겸 학습 Q&A 게시판의 도우미입니다.
@@ -71,8 +73,8 @@ def build_messages(question, hits):
 
 
 def make_sources(hits):
-    """검색된 chunk의 글을 가까운 순서대로 중복 없이 뽑는다."""
-    titles = {h["post_id"]: h["title"] for h in hits}
+    """가까운 chunk의 글을 가까운 순서대로 중복 없이 뽑는다."""
+    titles = {h["post_id"]: h["title"] for h in hits if h["distance"] <= MAX_SOURCE_DISTANCE}
     return [{"post_id": post_id, "title": title} for post_id, title in titles.items()]
 
 

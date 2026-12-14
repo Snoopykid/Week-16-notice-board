@@ -9,14 +9,25 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <script src="{{ url_for('static', filename='icons/icons.js') }}" defer></script>
   <script src="https://code.jquery.com/jquery-3.7.1.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js" defer></script>
   <script src="{{ url_for('static', filename='js/common.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ask.js') }}" defer></script>
   {% block script %}{% endblock %}
 </head>
 <body>
   <header class="header">
     <a class="logo" href="/"><img src="{{ url_for('static', filename='img/jungle-logo.png') }}" alt="Jungle by KRAFTON, 첫 화면으로"></a>
-    {% block header_action %}<a class="btn btn-secondary typo-label1" href="/write"><i class="icon" data-icon="pencil"></i>글쓰기</a>{% endblock %}
+    <nav class="header-actions">
+      {% block header_action %}<a class="btn btn-secondary typo-label1" href="/write"><i class="icon" data-icon="pencil"></i>글쓰기</a>{% endblock %}
+    </nav>
   </header>
-  <main class="page">{% block content %}{% endblock %}</main>
+  <div class="shell">
+    <main class="page">{% block content %}{% endblock %}</main>
+    <aside id="assistant" class="assistant" aria-label="그리 AI 도우미">
+      {% block assistant_check %}{% endblock %}
+      {% include "_ask.html" %}
+    </aside>
+  </div>
 </body>
 </html>
