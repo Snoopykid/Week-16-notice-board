@@ -128,8 +128,8 @@ body {
 .btn-primary:hover { background: var(--semantic-surface-brand-strong); }
 .btn-secondary { background: var(--semantic-surface-neutral-secondary); color: var(--semantic-foreground-neutral-primary); }
 .btn-secondary:hover { background: var(--semantic-surface-neutral-strong); }
-.btn-ai { background: var(--semantic-surface-brand-subtle); color: var(--semantic-foreground-brand-strong); }
-.btn-ai:hover { background: var(--semantic-surface-brand-subtle-hover); }
+.btn-ai { border: 1px solid var(--semantic-line-neutral-secondary); background: var(--semantic-surface-neutral-primary); color: var(--semantic-foreground-neutral-primary); }
+.btn-ai:hover { background: var(--semantic-surface-neutral-secondary); }
 .btn:disabled { background: var(--semantic-surface-disable-primary); color: var(--semantic-foreground-disable-primary); cursor: default; }
 .error {
   padding: var(--spacing-12); border-radius: var(--radius-8);
