@@ -10,21 +10,27 @@ $(function () {
     $('#ask-question').text(question).prop('hidden', false);
   }
 
+  // 어느 경로로 답했는지 이름 옆에 작게 쓴다. MCP tool 목록과 섞지 않으려고 따로 둔다.
+  const ROUTES = { rag: '게시판 검색(RAG)', agent: 'Agent', summary: 'AI 요약' };
+
+  function routeLabel(result) {
+    const label = ROUTES[result.route];
+    if (!label) return '';
+    const count = (result.tools || []).length;
+    return result.route === 'agent' && count ? label + ' · tool 호출 ' + count + '번' : label;
+  }
+
   // 새로 받은 답에서만 그리가 움직인다. 주소를 바꿔야 애니메이션이 처음부터 다시 재생된다.
   function show(result, animate) {
+    const route = routeLabel(result);
+    $('#ask-route').text(route).prop('hidden', !route);
     const geuri = $('#ask-geuri');
     geuri.attr('src', animate ? geuri.data('play') + '?t=' + Date.now() : geuri.data('still'));
-    const answer = $('#ask-answer');
-    // 모델이 쓴 마크다운은 DOMPurify를 거친 HTML만 넣는다. 라이브러리를 못 받으면 글자 그대로 보여준다.
-    if (!result.plain && window.marked && window.DOMPurify) {
-      answer.removeClass('plain').html(DOMPurify.sanitize(marked.parse(result.answer, { breaks: true }), {
-        USE_PROFILES: { html: true },
-        FORBID_TAGS: ['img', 'style', 'form', 'input', 'button', 'textarea', 'select'],
-        FORBID_ATTR: ['style', 'id', 'name', 'class']
-      }));
-    } else {
-      answer.addClass('plain').text(result.answer);
-    }
+    // RAG 답만 마크다운이다. 모델이 쓴 글이라 그림은 넣지 않는다.
+    const html = result.plain ? null : markdownHtml(result.answer, ['img']);
+    const answer = $('#ask-answer').toggleClass('plain', html === null);
+    if (html === null) answer.text(result.answer);
+    else answer.html(html);
 
     $('#ask-sources').prop('hidden', !result.sources.length).find('ul').empty().append(result.sources.map(function (source) {
       const link = postLink({ id: source.post_id, title: source.title });
@@ -36,8 +42,8 @@ $(function () {
     Icons.render(document.getElementById('ask-result'));
   }
 
-  // 사이드바에 요청을 띄우고 결과를 보여준다. request는 {answer, sources, grounded}를 주는 ajax다.
-  // 서버(/api/ask)가 Agent로 답하면 plain, tools, failures가 더 온다.
+  // 사이드바에 요청을 띄우고 결과를 보여준다. request는 {answer, sources, route}를 주는 ajax다.
+  // Agent나 요약으로 답하면 plain, tools, failures가 더 온다.
   // 다른 요청이 도는 중이면 아무것도 하지 않고 null을 돌려준다.
   function run(question, request) {
     const controls = $('#ask-form button, .ask-example, #ask-error button, #summary-button');

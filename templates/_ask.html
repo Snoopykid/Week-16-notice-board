@@ -7,21 +7,30 @@
       <p class="typo-label2 muted">게시판 글을 근거로 답해요.</p>
     </div>
     <p id="ask-question" class="ask-question typo-body2" hidden></p>
-    <div id="ask-loading" class="ask-loading typo-body2 muted" role="status" hidden>
-      <picture>
+    {# 그리의 답은 메신저처럼 왼쪽 그리, 오른쪽에 "그리 AI", 그 아래 내용으로 보여준다. #}
+    <div id="ask-loading" class="ask-message" role="status" hidden>
+      <picture class="ask-avatar">
         <source media="(prefers-reduced-motion: reduce)" srcset="{{ url_for('static', filename='img/geuri.svg') }}">
-        <img src="{{ url_for('static', filename='img/geuri-loading.svg') }}" alt="" width="56" height="56">
+        <img src="{{ url_for('static', filename='img/geuri-loading.svg') }}" alt="" width="40" height="40">
       </picture>
-      찾는 중이에요...
+      <div class="ask-message-body">
+        <div class="ask-message-head"><span class="ask-name typo-label1">그리 AI</span></div>
+        <p class="typo-body2 muted">찾는 중이에요...</p>
+      </div>
     </div>
     <div id="ask-error" class="check-block" role="alert" hidden>
       <div class="error typo-body2"></div>
       <button type="button" class="btn btn-secondary typo-label1"><i class="icon" data-icon="refresh"></i>다시 시도</button>
     </div>
-    <div id="ask-result" class="check-result" aria-live="polite" hidden>
-      <img id="ask-geuri" alt="" width="56" height="56"
+    <div id="ask-result" class="ask-message" aria-live="polite" hidden>
+      <img id="ask-geuri" class="ask-avatar" alt="" width="40" height="40"
            data-still="{{ url_for('static', filename='img/geuri.svg') }}"
            data-play="{{ url_for('static', filename='img/geuri-answer.svg') }}">
+      <div class="ask-message-body check-result">
+      <div class="ask-message-head">
+        <span class="ask-name typo-label1">그리 AI</span>
+        <span id="ask-route" class="typo-caption1 muted" hidden></span>
+      </div>
       <div id="ask-answer" class="answer typo-body2"></div>
       <section id="ask-sources" hidden>
         <h2 class="typo-label1">참고한 글</h2>
@@ -35,6 +44,7 @@
         <summary class="typo-label1"><i class="icon" data-icon="chevron-right"></i>사용한 tool 보기</summary>
         <div class="tags"></div>
       </details>
+      </div>
     </div>
   </div>
   <div class="ask-dock">

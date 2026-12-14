@@ -186,6 +186,7 @@
    * ========================================================= */
   --size-header: 65px;
   --size-sidebar: 360px; /* 오른쪽 AI 도우미 사이드바 */
+  --size-avatar-message: 40px; /* 그리 답 메시지 왼쪽 그리 */
 
   --z-index-header: 1100;
   --z-index-modal: 1300;

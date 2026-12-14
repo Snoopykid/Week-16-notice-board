@@ -2,7 +2,9 @@
 
     python llm.py   # 단순 호출과 tool calling 확인
 """
+import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -38,6 +40,16 @@ def anthropic_connection():
         raise RuntimeError(".env에 ANTHROPIC_API_KEY를 넣어 주세요.")
     url = saved.get("ANTHROPIC_BASE_URL") or os.getenv("ANTHROPIC_BASE_URL")
     return {"api_key": key, **({"base_url": url} if url else {})}
+
+
+def parse_json_object(text):
+    """모델이 쓴 글에서 JSON 객체 하나를 꺼낸다. 앞뒤 말이 붙어도 읽고, 없거나 깨졌으면 None."""
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    try:
+        data = json.loads(match.group(0)) if match else None
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def require_key(variable):

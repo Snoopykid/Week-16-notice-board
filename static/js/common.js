@@ -26,6 +26,16 @@ function formData(form) {
   return Object.fromEntries(new FormData(form));
 }
 
+// 마크다운을 DOMPurify를 거친 HTML로 바꾼다. 라이브러리를 못 받았으면 null (글자 그대로 보여준다).
+function markdownHtml(text, forbidTags) {
+  if (!window.marked || !window.DOMPurify) return null;
+  return DOMPurify.sanitize(marked.parse(text, { breaks: true }), {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'].concat(forbidTags || []),
+    FORBID_ATTR: ['style', 'id', 'name', 'class']
+  });
+}
+
 function postLink(post) {
   return $('<a class="link" target="_blank" rel="noopener">')
     .attr('href', '/posts/' + encodeURIComponent(post.id))

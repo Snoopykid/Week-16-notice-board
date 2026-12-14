@@ -51,6 +51,11 @@ def limit_per_post(hits, top_k, max_per_post):
     return picked
 
 
+def split_tags(text):
+    """chunk 메타데이터의 "OS, Pintos" 같은 태그 문자열을 목록으로 바꾼다 (Chroma는 목록을 저장하지 못한다)."""
+    return [t for t in text.split(", ") if t]
+
+
 def tokenize(text):
     """BM25용 토큰. 형태소 분석으로 조사·어미를 떼고 영문은 소문자로 맞춘다."""
     global _kiwi
@@ -132,7 +137,12 @@ def vector_search(query, top_k=TOP_K, max_per_post=MAX_PER_POST, hybrid=None):
             if hit["chunk_id"] in bm25_rank:
                 hit["rrf"] += 1 / (RRF_K + bm25_rank[hit["chunk_id"]])
         hits.sort(key=lambda h: h["rrf"], reverse=True)
-    return limit_per_post(hits, top_k, max_per_post)
+    hits = limit_per_post(hits, top_k, max_per_post)
+    # 질문의 단어가 글의 태그와 같으면 표시한다. 근거 부족 1단계와 출처에 쓴다 (0066).
+    words = set(tokenize(query))
+    for hit in hits:
+        hit["tag_match"] = any(t.lower() in words for t in split_tags(hit["tags"]))
+    return hits
 
 
 def build_messages(question, hits):
@@ -145,8 +155,9 @@ def build_messages(question, hits):
 
 
 def make_sources(hits):
-    """검색 순서대로 글을 중복 없이 뽑는다. dense 거리가 기준보다 먼 chunk의 글은 뺀다."""
-    titles = {h["post_id"]: h["title"] for h in hits if h["distance"] <= MAX_SOURCE_DISTANCE}
+    """검색 순서대로 글을 중복 없이 뽑는다. dense 거리가 기준보다 멀고 태그도 다른 글은 뺀다."""
+    titles = {h["post_id"]: h["title"] for h in hits
+              if h["distance"] <= MAX_SOURCE_DISTANCE or h["tag_match"]}
     return [{"post_id": post_id, "title": title} for post_id, title in titles.items()]
 
 
@@ -156,7 +167,9 @@ def answer_question(question):
     result = {"answer": NO_EVIDENCE, "sources": [], "grounded": False,
               "chunks": hits, "llm_called": False}
     # 하이브리드는 순서가 dense 거리순이 아니므로, 가장 가까운 거리로 판단한다 (0050, 0064).
-    if not hits or min(h["distance"] for h in hits) > MAX_DISTANCE:
+    # 거리가 멀어도 질문의 단어가 글의 태그와 같으면 LLM에 넘겨 판단하게 한다 (0066).
+    if not hits or (min(h["distance"] for h in hits) > MAX_DISTANCE
+                    and not any(h["tag_match"] for h in hits)):
         return result
 
     answer = get_chat_model().invoke(build_messages(question, hits)).text.strip()

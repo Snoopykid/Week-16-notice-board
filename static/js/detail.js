@@ -24,17 +24,13 @@ $(function () {
     return formatDate(iso);
   }
 
-  // 본문만 마크다운으로 바꾼다. 반드시 DOMPurify를 거친 HTML만 넣는다.
+  // 본문만 마크다운으로 바꾼다.
   function renderBody(text) {
-    if (!window.marked || !window.DOMPurify) {
+    const html = markdownHtml(text);
+    if (html === null) {
       $('#body').addClass('plain').text(text);
       return;
     }
-    const html = DOMPurify.sanitize(marked.parse(text, { breaks: true }), {
-      USE_PROFILES: { html: true },
-      FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'],
-      FORBID_ATTR: ['style', 'id', 'name', 'class']
-    });
     $('#body').html(html);
     // 글자 크기는 디자인 가이드의 typo 클래스를 쓴다.
     $('#body').find('h1, h2').addClass('typo-heading1');
@@ -78,7 +74,10 @@ $(function () {
     const request = function () {
       $('#summary-button span').text('요약 중...');
       return $.ajax({ url: url + '/summary', method: 'POST' })
-        .then(function (result) { return { answer: result.summary, sources: [], grounded: true, plain: true }; })
+        .then(function (result) {
+          return { answer: result.summary, sources: [], grounded: true, plain: true, route: 'summary',
+                   tools: [{ name: 'summarize_thread', ok: true }] };
+        })
         .always(function () { $('#summary-button span').text('그리 AI 요약'); });
     };
     if (window.geuri.run('「' + $('#title').text() + '」 요약해줘', request)) {

@@ -4,17 +4,11 @@
 """
 import asyncio
 import json
-import sys
-from pathlib import Path
 
-from mcp import ClientSession, StdioServerParameters
+from mcp import ClientSession
 from mcp.client.stdio import stdio_client
 
-SERVER = StdioServerParameters(
-    command=sys.executable,  # 지금 쓰는 가상환경의 파이썬으로 서버를 띄운다.
-    args=[str(Path(__file__).with_name("mcp_server.py"))],
-    cwd=str(Path(__file__).parent),
-)
+from mcp_client import SERVER  # Flask와 같은 설정으로 서버를 띄운다.
 
 # (설명, tool 이름, 입력)
 CASES = [

@@ -55,7 +55,6 @@ def llm_interval():
     return 13 if os.getenv("CHAT_MODEL", "").startswith("gemini") else 0
 
 
-
 def score(hits, core, related, top_k):
     """한 질문의 검색 결과를 채점한다. 순위는 chunk 기준이다."""
     top = hits[:top_k]

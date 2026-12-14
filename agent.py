@@ -13,7 +13,7 @@ from langchain.agents.middleware import (AgentMiddleware, ModelCallLimitMiddlewa
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_mcp_adapters.tools import load_mcp_tools
 
-from llm import get_chat_model
+from llm import get_chat_model, parse_json_object
 from mcp_client import run_with_session
 
 MAX_TOOL_CALLS = 8  # docs/decisions/0053
@@ -21,7 +21,8 @@ MAX_MODEL_CALLS = 10  # 막힌 tool을 계속 부르는 경우까지 끊는다.
 TIMEOUT = 240  # 초
 TOOL_LIMIT_MESSAGE = f"tool 호출 한도({MAX_TOOL_CALLS}회)를 넘어 실행하지 않았습니다."
 REPEAT_MESSAGE = "같은 입력으로 이미 호출했습니다."
-POST_ID = re.compile(r"(?<![A-Za-z0-9])p\d+(?!\d)")
+# 글 ID. "p29를"처럼 한글이 바로 붙어도 찾는다. app.py도 이것을 쓴다.
+POST_ID = re.compile(r"(?<![A-Za-z0-9])p\d+(?!\d)", re.IGNORECASE)
 REQUEST_TYPES = ("게시판 질문", "중복 확인", "글쓰기 보조", "댓글 요약", "운영자 보조", "주간 리포트")
 
 SYSTEM_PROMPT = """당신은 개발 블로그 겸 학습 Q&A 게시판의 도우미 Agent입니다. 오늘은 {today}입니다.
@@ -133,12 +134,8 @@ def collect_steps(messages):
 
 def parse_answer(text):
     """마지막 답의 JSON을 읽는다. 형식을 어기면 글 전체를 답으로 쓴다."""
-    match = re.search(r"\{.*\}", text, re.DOTALL)
-    try:
-        data = json.loads(match.group(0)) if match else None
-    except ValueError:
-        data = None
-    if not isinstance(data, dict) or not isinstance(data.get("answer"), str):
+    data = parse_json_object(text)
+    if data is None or not isinstance(data.get("answer"), str):
         data = {"answer": text.strip()}
     return data
 
