@@ -9,6 +9,7 @@ from flask import Flask, jsonify, render_template, request
 from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError
 
+from agent import run_agent
 from build_index import index_post
 from mcp_client import call_tool
 from rag import answer_question, embed
@@ -24,7 +25,10 @@ client = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017/jungle_bo
 db = client.get_default_database("jungle_board")
 posts = db.posts
 rag_logs = db.rag_logs
+agent_logs = db.agent_logs
 MAX_QUESTION = 1000
+MAX_DRAFT_BODY = 8000
+DEFAULT_REQUEST = "이 초안을 게시판에 올려도 되는지 점검해 줘."
 # 임베딩은 CPU에서 수십 초까지 걸려 응답 뒤에 처리한다. 작업자가 하나라 갱신 순서가 섞이지 않는다.
 indexer = ThreadPoolExecutor(max_workers=1)
 
@@ -180,19 +184,57 @@ def ask():
         result = answer_question(question)
     except Exception as e:  # 검색이나 모델 호출 실패도 로그에 남긴다.
         app.logger.exception("RAG 질의 실패")
-        save_rag_log({**log, "error": f"{type(e).__name__}: {e}"}, started)
+        save_log(rag_logs, {**log, "error": f"{type(e).__name__}: {e}"}, started)
         return error("답변을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 502)
 
-    save_rag_log({**log, **result}, started)
+    save_log(rag_logs, {**log, **result}, started)
     return jsonify({k: result[k] for k in ("answer", "sources", "grounded")})
 
 
-def save_rag_log(log, started):
+def read_agent_request():
+    """요청 문장과 초안을 꺼낸다. (요청, 초안, 오류 문구)를 돌려준다."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return None, None, "JSON 객체를 보내 주세요."
+    text = data.get("request") or ""
+    raw = data.get("draft") or {}
+    if not isinstance(text, str) or not isinstance(raw, dict):
+        return None, None, "입력 형식이 다릅니다."
+    text = text.strip()
+    title, body = (str(raw.get(name) or "").strip() for name in ("title", "body"))
+    draft = {"title": title, "body": body, "tags": parse_tags(raw.get("tags"))} if title or body else None
+    if not text and not draft:
+        return None, None, "점검할 제목이나 본문을 입력해 주세요."
+    if len(text) > MAX_QUESTION:
+        return None, None, f"요청은 {MAX_QUESTION}자까지 입력할 수 있습니다."
+    if len(title) > 200 or len(body) > MAX_DRAFT_BODY:
+        return None, None, f"제목은 200자, 본문은 {MAX_DRAFT_BODY}자까지 점검할 수 있습니다."
+    return text or DEFAULT_REQUEST, draft, None
+
+
+@app.post("/api/agent/run")
+def agent_run():
+    text, draft, message = read_agent_request()
+    if message:
+        return error(message)
+    started = time.time()
+    log = {"request": text, "draft": draft, "model": os.getenv("CHAT_MODEL"), "created_at": now()}
+    try:
+        result = run_agent(text, draft, log)
+    except Exception as e:  # 분류, 모델, MCP 연결 실패도 로그에 남긴다.
+        app.logger.exception("Agent 실행 실패")
+        save_log(agent_logs, {**log, "error": f"{type(e).__name__}: {e}"}, started)
+        return error("점검하지 못했습니다. 잠시 후 다시 시도해 주세요.", 502)
+    save_log(agent_logs, log, started)
+    return jsonify(result)
+
+
+def save_log(collection, log, started):
     log["elapsed_ms"] = round((time.time() - started) * 1000)
     try:
-        rag_logs.insert_one(log)
+        collection.insert_one(log)
     except Exception:  # 로그 저장 실패로 답변을 버리지 않는다.
-        app.logger.exception("rag_logs 저장 실패")
+        app.logger.exception("%s 저장 실패", collection.name)
 
 
 if __name__ == "__main__":

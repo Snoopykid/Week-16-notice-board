@@ -27,6 +27,7 @@ db = MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27017/jungle_board"
 DUPLICATE_DISTANCE = 0.30  # 이하면 중복 가능
 RELATED_DISTANCE = 0.45  # 이하면 관련 글, 넘으면 목록에서 뺀다
 MAX_TAGS = 3
+SHORT_BODY = 500  # 본문이 이 글자 수 미만이면 요약도 한 문장으로 줄인다. (docs/decisions/0058)
 
 
 class InputError(ValueError):
@@ -218,12 +219,16 @@ def summarize_thread(post_id: str) -> dict:
     """게시글 ID를 받아 본문과 댓글 흐름을 요약한다."""
     post = get_post(post_id)
     comments = "\n".join(f"- {c['author']}: {c['body']}" for c in post.get("comments", []))
+    # 요약이 원문보다 길어지지 않게, 줄 수와 글자 수를 글 길이에 맞춘 틀로 준다.
+    short = len(post["body"]) < SHORT_BODY
+    body_lines = "- (질문이나 핵심 한 문장, 40자 이내)" if short else "- (핵심, 3줄 이내, 한 줄 60자 이내)"
+    count = len(post.get("comments", []))
+    comment_lines = (f"- (댓글에서 나온 답이나 쟁점, {min(count, 3)}줄 이내, 한 줄 40자 이내)" if count else "- 댓글 없음")
     summary = ask_llm(
-        "개발 게시판의 글을 한국어로 요약하세요. 자료에 없는 내용은 보태지 마세요.\n"
-        "'본문 요약'은 3줄 이내로, '댓글 흐름'은 질문·답변·반론이 어떻게 이어졌는지 4줄 이내로 씁니다. "
-        "의견이 갈리면 무엇이 갈리는지 밝히고, 댓글이 없으면 '댓글 없음'이라고 씁니다.\n"
-        "출력은 '본문 요약' 한 줄, '- '로 시작하는 줄들, '댓글 흐름' 한 줄, '- '로 시작하는 줄들 순서입니다. "
-        "'#', '**' 같은 마크다운 기호는 쓰지 마세요.",
+        "개발 게시판의 글을 한국어로 아주 짧게 요약하세요. 원문보다 짧아야 합니다.\n"
+        f"아래 틀 그대로만 출력하세요.\n본문 요약\n{body_lines}\n댓글 흐름\n{comment_lines}\n"
+        "작성자 이름, 인사말, '자료에 없다'는 설명, 마크다운 기호('#', '**')를 덧붙이지 마세요. "
+        "의견이 갈리면 무엇이 갈리는지 한 줄에 담으세요.",
         f"제목: {post['title']}\n본문:\n{post['body']}\n\n댓글:\n{comments or '(없음)'}")
     if not summary:
         raise RuntimeError("모델이 빈 요약을 돌려줬습니다.")

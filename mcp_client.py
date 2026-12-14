@@ -65,6 +65,30 @@ def _disconnect(connection):
             _connection = None
 
 
+def run_with_session(task, timeout):
+    """연결 하나를 이어 쓰는 작업 task(session)을 클라이언트의 이벤트 루프에서 실행한다.
+
+    Agent가 MCP tool을 여러 번 부를 때 쓴다. 모델 호출 실패로 서버 프로세스를 버리지 않도록,
+    연결이 살아 있는지는 시작할 때 ping으로만 확인한다.
+    """
+    for retry in (True, False):
+        connection = _connect()
+        try:
+            asyncio.run_coroutine_threadsafe(connection[0].send_ping(), _loop).result(timeout=10)
+            break
+        except Exception:
+            _disconnect(connection)
+            if not retry:
+                raise
+    future = asyncio.run_coroutine_threadsafe(task(connection[0]), _loop)
+    try:
+        return future.result(timeout=timeout)
+    except TimeoutError:
+        future.cancel()
+        _disconnect(connection)
+        raise
+
+
 def call_tool(name, arguments):
     """tool을 부르고 결과 dict를 돌려준다. tool의 실패는 {"error": ...}, 연결 실패는 예외다.
 
