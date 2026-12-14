@@ -475,9 +475,19 @@ def test_evidence_failure_calls_no_model(app, models, post, monkeypatch, failure
     assert models.calls == []
 
 
-@pytest.mark.parametrize('missing, failed', [
-    ('GEMINI_API_KEY', 'gemini'), ('GEMINI_CHAT_MODEL', 'gemini'),
-    ('OPENAI_API_KEY', 'gpt'), ('OPENAI_CHAT_MODEL', 'gpt')])
+@pytest.mark.parametrize('missing', ['OPENAI_API_KEY', 'OPENAI_CHAT_MODEL'])
+def test_unconfigured_gpt_fails_tool_selection(app, models, post, monkeypatch, missing):
+    # 주인님 결정(2026-12-14): 도구 선택이 GPT 설정을 쓰므로 GPT 설정 누락은 도구 선택 실패로 전체 503이다.
+    monkeypatch.delenv(missing)
+    response = compare(app)
+    assert response.status_code == 503, response.get_data(as_text=True)
+    assert response.json['error']['code']
+    assert_no_cells(response.json)
+    assert models.calls == [] and models.retrieved == [] and models.embedded == []
+    assert mcp_tools(app) == []
+
+
+@pytest.mark.parametrize('missing, failed', [('GEMINI_API_KEY', 'gemini'), ('GEMINI_CHAT_MODEL', 'gemini')])
 def test_unconfigured_model_fails_only_its_cells(app, models, post, monkeypatch, missing, failed):
     monkeypatch.delenv(missing)
     response = compare(app)
