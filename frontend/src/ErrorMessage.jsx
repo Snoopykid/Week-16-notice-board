@@ -6,6 +6,12 @@ const CODE_HINTS = {
   UNSUPPORTED_ENCODING: '텍스트 파일은 UTF-8로 저장된 것만 올릴 수 있습니다.',
   NO_EXTRACTABLE_TEXT: '스캔 이미지 PDF처럼 글자를 뽑을 수 없는 파일은 검색에 쓸 수 없습니다.',
   FILE_MISSING: '서버에 원본 파일이 없습니다. 이 자료를 삭제하고 다시 올려 주세요.',
+  // AI 패널(계약 5.2·9절): 응답 자체가 실패한 경우
+  AGENT_TIMEOUT: '답변이 90초 안에 끝나지 않아 중단되었습니다. 질문을 짧게 나누거나 잠시 뒤 다시 보내 주세요.',
+  MODEL_ERROR: 'AI 모델 호출에 실패했습니다. 잠시 뒤 다시 시도해 주세요.',
+  TOOL_TRANSPORT_ERROR: 'AI가 일정·자료 도구에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+  DB_UNAVAILABLE: '데이터베이스에 연결할 수 없습니다. 백엔드와 DB가 실행 중인지 확인해 주세요.',
+  INTERNAL_ERROR: '서버에서 예상하지 못한 오류가 났습니다. 잠시 뒤 다시 시도해 주세요.',
 };
 
 // 계약 1절 오류 형식(code, message, details.fields)을 사용자에게 보여 준다.

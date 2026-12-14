@@ -221,3 +221,28 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .file-row { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; }
 .file-name { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
 a.btn { text-decoration: none; }
+
+/* AI 패널 */
+.ai-panel { min-height: 0; }
+.scope-name { color: var(--accent-strong); font-weight: 600; }
+.chat-log { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.chat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.chat-message { border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; overflow-wrap: anywhere; }
+.chat-message.is-user { background: var(--accent-soft); align-self: flex-end; max-width: 90%; }
+.chat-message.is-assistant { border: 1px solid var(--line); }
+.limited-badge { color: var(--warning); font-weight: 600; font-size: 0.85rem; }
+.chat-meta { font-size: 0.82rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.chat-meta-label { font-weight: 600; }
+.citation-list { margin: 0; padding-left: 18px; width: 100%; }
+.citation-excerpt { display: block; white-space: pre-wrap; color: var(--ink); border-left: 2px solid var(--line-strong); padding-left: 6px; }
+.draft-card { border: 1px dashed var(--accent); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.draft-card .btn { align-self: flex-start; }
+.draft-state { font-weight: 600; color: var(--accent-strong); font-size: 0.85rem; }
+.chat-form { display: flex; flex-direction: column; gap: 6px; }
+.chat-label { font-weight: 600; font-size: 0.9rem; }
+.chat-input { font-size: 0.95rem; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); resize: vertical; line-height: 1.6; }
+.chat-input[aria-invalid='true'] { border-color: var(--danger); }
+.field-hint { color: var(--danger); font-size: 0.85rem; }
+.chat-shortcut { margin-right: auto; align-self: center; }
+.layout-goal { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.layout-goal .ai-panel { position: sticky; top: 16px; max-height: calc(100vh - var(--header-height) - 48px); }

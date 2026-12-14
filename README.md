@@ -52,6 +52,29 @@ cd frontend; npm run dev
 .venv\Scripts\python.exe -m backend.rag_index --retry-failed
 ```
 
+### 3단계 실행 (MCP 도구)
+
+의존성을 추가한 뒤 `.venv\Scripts\python.exe -m pip install -r backend\requirements.txt`를 다시 실행합니다.
+MCP 클라이언트에서 프로젝트 루트를 작업 디렉터리로 지정하고 아래 명령을 stdio 서버로 실행합니다. 서버의 표준 출력은 MCP 메시지용입니다.
+
+```powershell
+.venv\Scripts\python.exe -m backend.mcp_server
+```
+
+별도 Inspector 없이 확인하려면 DB를 켜고 `.venv\Scripts\python.exe -m unittest backend.tests.test_phase3.PhaseThreeTests.test_stdio_four_tools_and_shared_http_shapes -v`를 실행합니다. 테스트는 격리 스키마와 가짜 임베딩을 사용합니다.
+
+### 4단계 실행 (대화와 AI 요청)
+
+`OPENAI_API_KEY`를 설정하고 마이그레이션을 적용한 뒤 Flask를 실행합니다. 아래 예시는 실제 `gpt-6-luna`로 전체 대화의 저장된 일정을 조회합니다.
+
+```powershell
+$conversation = Invoke-RestMethod http://127.0.0.1:5000/api/conversations -Method Post -ContentType 'application/json' -Body '{"goal_id":null}'
+$body = @{ conversation_id = $conversation.id; type = 'auto'; message = '이번 주 일정이 있나요?' } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:5000/api/agent/run -Method Post -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) | ConvertTo-Json -Depth 8
+```
+
+목표 요약을 확인하려면 해당 목표 ID로 대화를 만들고 `type=summarize`를 사용합니다. `type=event`는 일반 약속 초안을 반환하며, 확인한 초안은 화면에서 저장합니다.
+
 ### 테스트
 
 ```powershell
@@ -63,3 +86,25 @@ cd frontend; npm test; npm run build
 
 - Flask·Vite 터미널에서 `Ctrl+C`, DB는 `docker compose stop`.
 - `docker compose down -v`는 seed를 포함한 DB 데이터를 모두 지웁니다.
+
+- 실행 방법과 환경 변수
+
+- 웹 화면 설명
+
+- API 목록
+
+- 데이터 구조
+
+- RAG 구현 방식
+
+- MCP tool 목록
+
+- Agent 처리 흐름
+
+- 통합 시나리오 실행 결과
+
+- 테스트 질문 5개와 결과
+
+- 구현하며 배운 점
+
+- 한계점과 개선 아이디어

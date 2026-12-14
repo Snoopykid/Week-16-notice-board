@@ -168,9 +168,13 @@ def event_query(query):
         goal_id = UUID(query["goal_id"]) if "goal_id" in query else None
     except (KeyError, ValueError):
         raise ApiError(400, "INVALID_QUERY", "조회 기간과 목표 ID를 확인해 주세요.") from None
+    check_event_query_range(start, end)
+    return start, end, goal_id
+
+
+def check_event_query_range(start, end):
     if start >= end or (end - start).total_seconds() > 366 * 86400:
         raise invalid(to="조회 종료는 시작보다 늦고 기간은 최대 366일이어야 합니다.")
-    return start, end, goal_id
 
 
 GOAL_FIELDS = {

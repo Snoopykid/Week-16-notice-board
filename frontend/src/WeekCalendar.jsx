@@ -13,7 +13,7 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 // 상태 소유: 보고 있는 주(weekStart), 그 주의 일정 목록, 열린 대화상자, 겹침 경고.
 // 일정 저장·삭제가 끝나면 EventDialog가 onSaved를 부르고 여기서 주 일정을 다시 불러온다.
-export default function WeekCalendar() {
+export default function WeekCalendar({ refreshKey = 0 }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(toSeoulWall(new Date())));
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +32,7 @@ export default function WeekCalendar() {
     } finally {
       setLoading(false);
     }
-  }, [weekStart]);
+  }, [weekStart, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     loadEvents();

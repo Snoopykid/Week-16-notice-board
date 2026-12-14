@@ -23,6 +23,8 @@ function navSection(viewName) {
 export default function App() {
   const [view, setView] = useState({ name: 'calendar' });
   const current = navSection(view.name);
+  // AI 패널에서 약속을 저장하면 올려서 캘린더가 다시 불러오게 한다.
+  const [calendarRefresh, setCalendarRefresh] = useState(0);
 
   return (
     <div className="app">
@@ -50,8 +52,8 @@ export default function App() {
       <main id="main" className={view.name === 'calendar' ? 'layout-calendar' : 'layout-page'}>
         {view.name === 'calendar' && (
           <>
-            <WeekCalendar />
-            <AiPanel />
+            <WeekCalendar refreshKey={calendarRefresh} />
+            <AiPanel onEventSaved={() => setCalendarRefresh((n) => n + 1)} />
           </>
         )}
         {view.name === 'goals' && (

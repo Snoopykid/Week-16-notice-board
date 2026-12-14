@@ -2,16 +2,17 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import psycopg
-from flask import Flask, request, send_file
+from flask import Flask, g, request, send_file
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
 
-from backend import file_store, knowledge_store, rag_index, schedule_store
+from backend import agent, agent_store, file_store, knowledge_store, rag_index, schedule_store
 from backend.db import transaction
+from backend.rag_search import goal_uuid
 from backend.validation import (
     AVAILABILITY_FIELDS, EVENT_FIELDS, GOAL_FIELDS, NOTE_BODY, ApiError,
     appointment_kind, check_fields, event_query, pagination, positive_version,
-    invalid, require_confirmation, require_version,
+    invalid, require_confirmation, require_version, string,
 )
 
 
@@ -40,7 +41,7 @@ def create_app():
 def api_error(error):
     return {"error": {
         "code": error.code, "message": str(error), "details": error.details,
-        "request_id": str(uuid4()),
+        "request_id": str(g.get("request_id") or uuid4()),
     }}, error.status
 
 
@@ -110,6 +111,10 @@ def create_goal():
 
 @app.get("/api/goals/<uuid:goal_id>")
 def goal_detail(goal_id):
+    return get_goal_detail(goal_id)
+
+
+def get_goal_detail(goal_id):
     with transaction() as db:
         goal = schedule_store.get_goal(db, goal_id)
         tasks = schedule_store.list_tasks(db, [goal_id]).get(goal_id, [])
@@ -153,7 +158,7 @@ def deletion_preview(goal_id):
                    (SELECT count(*) FROM events WHERE goal_id = %(goal)s) AS events,
                    (SELECT count(*) FROM notes WHERE goal_id = %(goal)s) AS notes,
                    (SELECT count(*) FROM files WHERE goal_id = %(goal)s) AS files,
-                   0 AS conversations,
+                   (SELECT count(*) FROM conversations WHERE goal_id = %(goal)s) AS conversations,
                    (SELECT count(*) FROM chunks c JOIN knowledge_sources s ON c.source_id = s.id
                     WHERE s.goal_id = %(goal)s) AS chunks
         """, {"goal": goal_id}).fetchone()
@@ -168,8 +173,81 @@ def delete_goal(goal_id):
         goal = schedule_store.require_found(row)
         require_version(goal, values["version"])
         file_store.enqueue_deletions(db, goal_id)
+        agent_store.redact_goal(db, goal_id)
         db.execute("DELETE FROM goals WHERE id = %s", (goal_id,))
     return "", 204
+
+
+@app.post("/api/conversations")
+def create_conversation():
+    values = parse_json_body({"goal_id": lambda value: None if value is None else goal_uuid(value)}, "goal_id")
+    with transaction(write=True) as db:
+        if values["goal_id"] is not None:
+            schedule_store.get_goal(db, values["goal_id"])
+        conversation = schedule_store.insert(db, "conversations", **values)
+    return conversation, 201
+
+
+@app.get("/api/conversations")
+def list_conversations():
+    limit, offset = pagination(request.args)
+    goal_id = None
+    selectors = set(request.args) & {"goal_id", "scope"}
+    if selectors == {"goal_id"} and len(request.args.getlist("goal_id")) == 1:
+        try:
+            goal_id = goal_uuid(request.args["goal_id"])
+        except ValueError as error:
+            raise ApiError(400, "INVALID_QUERY", str(error)) from None
+    elif selectors != {"scope"} or request.args.getlist("scope") != ["global"]:
+        raise ApiError(400, "INVALID_QUERY", "목표 ID 또는 전체 범위 중 하나를 지정해 주세요.")
+    with transaction() as db:
+        if goal_id is not None:
+            schedule_store.get_goal(db, goal_id)
+        total = db.execute(
+            "SELECT count(*) AS total FROM conversations WHERE goal_id IS NOT DISTINCT FROM %s", (goal_id,),
+        ).fetchone()["total"]
+        items = db.execute("""
+            SELECT * FROM conversations WHERE goal_id IS NOT DISTINCT FROM %s
+            ORDER BY created_at DESC, id LIMIT %s OFFSET %s
+        """, (goal_id, limit, offset)).fetchall()
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+@app.get("/api/conversations/<uuid:conversation_id>/messages")
+def list_messages(conversation_id):
+    limit, offset = pagination(request.args)
+    with transaction() as db:
+        agent_store.get_conversation(db, conversation_id)
+        total = db.execute(
+            "SELECT count(*) AS total FROM messages WHERE conversation_id = %s", (conversation_id,),
+        ).fetchone()["total"]
+        items = db.execute("""
+            SELECT * FROM messages WHERE conversation_id = %s ORDER BY created_at, id LIMIT %s OFFSET %s
+        """, (conversation_id, limit, offset)).fetchall()
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+AGENT_FIELDS = {"conversation_id": goal_uuid, "message": string(10000, required=True)}
+
+
+def request_type(value):
+    if value not in ("auto", *agent.TYPES):
+        raise ValueError("지원하는 AI 요청 유형을 지정해 주세요.")
+    return value
+
+
+@app.post("/api/agent/run")
+def run_agent():
+    g.request_id = uuid4()
+    values = parse_json_body({**AGENT_FIELDS, "type": request_type}, *AGENT_FIELDS, "type")
+    return agent_store.run(values, g.request_id)
+
+
+@app.post("/api/rag/ask")
+def rag_ask():
+    g.request_id = uuid4()
+    values = parse_json_body(AGENT_FIELDS, *AGENT_FIELDS)
+    return agent_store.run({**values, "type": "ask"}, g.request_id)
 
 
 @app.post("/api/goals/<uuid:goal_id>/notes")
@@ -282,19 +360,8 @@ def retry_source(goal_id, source_id):
 def list_events():
     limit, offset = pagination(request.args)
     start, end, goal_id = event_query(request.args)
-    where = " WHERE e.starts_at < %s AND e.ends_at > %s"
-    params = (end, start)
-    if goal_id is not None:
-        where += " AND e.goal_id = %s"
-        params += (goal_id,)
     with transaction() as db:
-        if goal_id is not None:
-            schedule_store.get_goal(db, goal_id)
-        total = db.execute("SELECT count(*) AS total FROM events e" + where, params).fetchone()["total"]
-        items = db.execute(
-            schedule_store.EVENTS + where + " ORDER BY e.starts_at, e.id LIMIT %s OFFSET %s",
-            (*params, limit, offset),
-        ).fetchall()
+        items, total = schedule_store.query_events(db, start, end, goal_id, limit=limit, offset=offset, count=True)
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 

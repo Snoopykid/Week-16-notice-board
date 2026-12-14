@@ -1,9 +1,283 @@
-// 4단계에서 질문·답변·계획 제안 기능을 붙일 자리다. 지금은 영역만 잡는다.
-export default function AiPanel() {
+import { useEffect, useRef, useState } from 'react';
+import { api } from './api.js';
+import { formatDateTime } from './time.js';
+import { citationLabel, warningView } from './agentView.js';
+import ErrorMessage from './ErrorMessage.jsx';
+
+export const SUMMARY_PROMPT = '이 목표의 본문과 추가 메모, 참고할 수 있는 자료를 요약해 주세요.';
+const MESSAGE_PAGE = 100;
+
+// 계약 5.2 M3: 범위(목표 또는 전체)의 가장 최근 대화 하나를 열고 메시지를 불러온다. 없으면 null.
+async function openConversation(goalId) {
+  const scope = goalId ? `goal_id=${encodeURIComponent(goalId)}` : 'scope=global';
+  const list = await api(`/conversations?${scope}&limit=1`);
+  const conversation = list.items[0];
+  if (!conversation) return null;
+  let page = await api(`/conversations/${conversation.id}/messages?limit=${MESSAGE_PAGE}`);
+  // 메시지는 오래된 순이라, 100개를 넘으면 마지막 100개만 다시 읽는다.
+  if (page.total > MESSAGE_PAGE) {
+    page = await api(`/conversations/${conversation.id}/messages?limit=${MESSAGE_PAGE}&offset=${page.total - MESSAGE_PAGE}`);
+  }
+  return { id: conversation.id, messages: page.items, hidden: page.total - page.items.length };
+}
+
+// 대화 상태는 이 패널이 소유한다. 목표가 바뀌면 부모가 key로 새로 마운트하므로,
+// 늦게 도착한 응답은 사라진 옛 패널에만 반영되고(React가 무시) 새 목표 대화에 섞이지 않는다.
+// summaryRequest: 목표 상세의 "AI 요약" 버튼이 올리는 번호. 바뀔 때마다 요약을 한 번 보낸다.
+export default function AiPanel({ goalId = null, goalTitle, summaryRequest = 0, onEventSaved }) {
+  const [conversationId, setConversationId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [hiddenCount, setHiddenCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [input, setInput] = useState('');
+  const [pending, setPending] = useState(null); // 보내는 중인 질문 문구
+  const [error, setError] = useState(null);
+  const [fieldHint, setFieldHint] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const listRef = useRef(null);
+  const handledSummaryRef = useRef(0);
+  const busy = pending !== null;
+
+  useEffect(() => {
+    let alive = true;
+    openConversation(goalId)
+      .then((opened) => {
+        if (!alive || !opened) return;
+        setConversationId(opened.id);
+        setMessages(opened.messages);
+        setHiddenCount(opened.hidden);
+      })
+      .catch((openError) => alive && setLoadError(openError))
+      .finally(() => alive && setLoading(false));
+    return () => { alive = false; };
+  }, [goalId]);
+
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [messages, pending]);
+
+  // 실패한 요청은 다시 보내지 않는다(계약 5.2). 입력은 성공했을 때만 비운다.
+  async function send(type, text) {
+    setPending(text);
+    setError(null);
+    setFieldHint(null);
+    setNotice(null);
+    try {
+      let id = conversationId;
+      if (!id) {
+        id = (await api('/conversations', { method: 'POST', body: { goal_id: goalId } })).id;
+        setConversationId(id);
+      }
+      const result = await api('/agent/run', { method: 'POST', body: { conversation_id: id, type, message: text } });
+      setMessages((prev) => [
+        ...prev,
+        { id: `local-${result.message.id}`, role: 'user', content: text },
+        { ...result.message, status: result.status, event_draft: result.event_draft, clarification: result.clarification },
+      ]);
+      return true;
+    } catch (sendError) {
+      const hint = sendError.details?.fields?.conversation_id;
+      if (sendError.status === 422 && hint) setFieldHint(hint);
+      else setError(sendError);
+      return false;
+    } finally {
+      setPending(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!summaryRequest || handledSummaryRef.current === summaryRequest) return;
+    handledSummaryRef.current = summaryRequest;
+    if (busy) {
+      setNotice('앞선 질문의 답변을 기다리는 중입니다. 답변이 온 뒤 다시 요약을 요청해 주세요.');
+      return;
+    }
+    send('summarize', SUMMARY_PROMPT);
+  }, [summaryRequest]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function handleSubmit(submitEvent) {
+    submitEvent.preventDefault();
+    if (busy || input.trim() === '') return;
+    if (await send('auto', input)) setInput('');
+  }
+
+  function handleKeyDown(keyEvent) {
+    // Enter는 줄바꿈, Ctrl/⌘+Enter로 보낸다.
+    if (keyEvent.key === 'Enter' && (keyEvent.ctrlKey || keyEvent.metaKey)) handleSubmit(keyEvent);
+  }
+
+  const isGoalScope = Boolean(goalId);
+  const inputId = `ai-input-${goalId ?? 'global'}`;
+
   return (
     <aside className="ai-panel" aria-labelledby="ai-panel-title">
-      <h2 id="ai-panel-title" className="panel-title">AI 도우미</h2>
-      <p className="muted">질문·요약·계획 제안 기능은 아직 연결되지 않았습니다.</p>
+      <div>
+        <h2 id="ai-panel-title" className="panel-title">AI 도우미</h2>
+        <p className="muted">
+          대상: {isGoalScope ? <strong className="scope-name">목표 “{goalTitle}”</strong> : <strong className="scope-name">전체 기록과 일정</strong>}
+        </p>
+      </div>
+
+      <ErrorMessage error={loadError} />
+
+      <div className="chat-log" ref={listRef}>
+        {loading && <p className="muted">대화를 불러오는 중…</p>}
+        {!loading && messages.length === 0 && !pending && (
+          <p className="muted">
+            {isGoalScope ? '이 목표의 자료·메모·일정에 대해 물어보세요.' : '전체 기록 검색, 일정 조회, 새 약속 등록을 요청할 수 있습니다.'}
+          </p>
+        )}
+        {hiddenCount > 0 && <p className="muted">이전 메시지 {hiddenCount}개는 표시하지 않았습니다.</p>}
+        <ol className="chat-list">
+          {messages.map((message) => (
+            <ChatMessage key={message.id} message={message} isGoalScope={isGoalScope} onEventSaved={onEventSaved} />
+          ))}
+          {pending && (
+            <li className="chat-message is-user">
+              <span className="visually-hidden">내 질문: </span>
+              <p className="prose">{pending}</p>
+            </li>
+          )}
+        </ol>
+      </div>
+
+      <p className="muted" aria-live="polite">{busy ? '답변을 기다리는 중… (최대 90초)' : ''}</p>
+      {notice && <p className="text-warning" role="status">{notice}</p>}
+      {error && (
+        <>
+          <ErrorMessage error={error} />
+          <p className="muted">요청은 자동으로 다시 보내지 않았습니다. 입력한 내용은 그대로 남아 있습니다.</p>
+        </>
+      )}
+
+      <form className="chat-form" onSubmit={handleSubmit}>
+        <label className="chat-label" htmlFor={inputId}>질문</label>
+        <textarea
+          id={inputId}
+          className="chat-input"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKeyDown}
+          rows={3}
+          maxLength={10000}
+          disabled={busy}
+          aria-invalid={fieldHint ? true : undefined}
+          aria-describedby={fieldHint ? `${inputId}-hint` : undefined}
+        />
+        {fieldHint && <p id={`${inputId}-hint`} className="field-hint" role="alert">{fieldHint}</p>}
+        <div className="form-actions">
+          <span className="muted chat-shortcut">Ctrl+Enter로 보내기</span>
+          <button type="submit" className="btn btn-primary" disabled={busy || input.trim() === ''}>
+            {busy ? '보내는 중…' : '보내기'}
+          </button>
+        </div>
+      </form>
     </aside>
+  );
+}
+
+function ChatMessage({ message, isGoalScope, onEventSaved }) {
+  if (message.role === 'user') {
+    return (
+      <li className="chat-message is-user">
+        <span className="visually-hidden">내 질문: </span>
+        <p className="prose">{message.content}</p>
+      </li>
+    );
+  }
+  const citations = message.citations ?? [];
+  const tools = message.tools_used ?? [];
+  return (
+    <li className="chat-message is-assistant">
+      <span className="visually-hidden">AI 답변: </span>
+      {message.status === 'limited' && (
+        <p className="limited-badge">제한된 답변: 근거나 도구 결과가 부족해 일부만 답했습니다.</p>
+      )}
+      <p className="prose">{message.content}</p>
+      {citations.length > 0 && (
+        <div className="chat-meta">
+          <span className="chat-meta-label">참고 기록</span>
+          <ul className="citation-list">
+            {citations.map((citation, index) => (
+              <li key={`${citation.source_id}-${citation.chunk_id ?? index}`}>
+                <strong>{citationLabel(citation)}</strong>
+                {citation.excerpt && <span className="citation-excerpt">{citation.excerpt}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {tools.length > 0 && (
+        <p className="chat-meta">
+          <span className="chat-meta-label">사용 도구</span> {tools.map((tool) => <code key={tool}>{tool}</code>)}
+        </p>
+      )}
+      <WarningList warnings={message.warnings ?? []} isGoalScope={isGoalScope} />
+      {message.clarification && (
+        <p className="alert alert-warning">{message.clarification.question}</p>
+      )}
+      {message.event_draft?.starts_at && message.event_draft?.ends_at && (
+        <EventDraftCard draft={message.event_draft} onSaved={onEventSaved} />
+      )}
+    </li>
+  );
+}
+
+function WarningList({ warnings, isGoalScope }) {
+  if (warnings.length === 0) return null;
+  return (
+    <div className="alert alert-warning">
+      {warnings.map((warning, index) => {
+        const view = warningView(warning, isGoalScope);
+        return (
+          <div key={`${warning.code}-${index}`}>
+            <p>{view.text}</p>
+            {view.items.length > 0 && <ul>{view.items.map((item) => <li key={item}>{item}</li>)}</ul>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// 계약 5.2: event_draft는 저장 전 초안이다. 사용자가 누르면 4절 POST /api/events로 저장한다.
+// 초안 카드는 답변마다 상태를 가진다. 패널을 다시 열면 초안은 기록에서 사라진다(서버가 메시지에 저장하지 않음).
+function EventDraftCard({ draft, onSaved }) {
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(null);
+  const [error, setError] = useState(null);
+
+  async function handleSave() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api('/events', {
+        method: 'POST',
+        body: { kind: 'appointment', title: draft.title, memo: draft.memo ?? '', starts_at: draft.starts_at, ends_at: draft.ends_at },
+      });
+      setSaved(result);
+      onSaved?.();
+    } catch (saveError) {
+      setError(saveError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="draft-card">
+      <p className="draft-state" role="status">{saved ? '캘린더에 저장했습니다.' : '약속 초안 · 아직 저장되지 않음'}</p>
+      <p><strong>{draft.title}</strong></p>
+      <p>{formatDateTime(draft.starts_at)} – {formatDateTime(draft.ends_at)}</p>
+      {draft.memo && <p className="prose">{draft.memo}</p>}
+      {saved && <WarningList warnings={saved.warnings ?? []} isGoalScope={false} />}
+      <ErrorMessage error={error} />
+      {!saved && (
+        <button type="button" className="btn btn-primary btn-small" onClick={handleSave} disabled={busy}>
+          {busy ? '저장하는 중…' : '약속으로 저장'}
+        </button>
+      )}
+    </div>
   );
 }

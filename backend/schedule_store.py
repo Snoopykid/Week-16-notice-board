@@ -48,6 +48,22 @@ def get_event(db, event_id):
     return require_found(db.execute(EVENTS + " WHERE e.id = %s", (event_id,)).fetchone())
 
 
+def query_events(db, start, end, goal_id=None, *, limit=None, offset=0, count=False):
+    where = " WHERE e.starts_at < %s AND e.ends_at > %s"
+    params = (end, start)
+    if goal_id is not None:
+        get_goal(db, goal_id)
+        where += " AND e.goal_id = %s"
+        params += (goal_id,)
+    total = None
+    if count:
+        total = db.execute("SELECT count(*) AS total FROM events e" + where, params).fetchone()["total"]
+    events = db.execute(
+        EVENTS + where + " ORDER BY e.starts_at, e.id LIMIT %s OFFSET %s", (*params, limit, offset),
+    ).fetchall()
+    return events, total
+
+
 def list_tasks(db, goal_ids):
     if not goal_ids:
         return {}

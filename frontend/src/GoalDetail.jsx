@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { formatDate, formatDateTime, formatMinutes, formatTime } from './time.js';
 import ErrorMessage from './ErrorMessage.jsx';
+import AiPanel from './AiPanel.jsx';
 import { TagList } from './GoalList.jsx';
 import { ACCEPTED_EXTENSIONS, formatBytes, hasProcessing, uploadProblem } from './sources.js';
 
@@ -13,6 +14,7 @@ export default function GoalDetail({ goalId, onEdit, onDeleted, onBack }) {
   const [goal, setGoal] = useState(null);
   const [error, setError] = useState(null);
   const [deletePreview, setDeletePreview] = useState(null);
+  const [summaryRequest, setSummaryRequest] = useState(0);
 
   const fetchGoal = useCallback(async () => {
     const next = await api(`/goals/${goalId}`);
@@ -63,11 +65,13 @@ export default function GoalDetail({ goalId, onEdit, onDeleted, onBack }) {
   const { completion } = goal;
 
   return (
+    <div className="layout-goal">
     <article className="page" aria-labelledby="goal-title">
       <button type="button" className="link-button" onClick={onBack}>← 목표 목록</button>
       <div className="page-header">
         <h1 id="goal-title">{goal.title}</h1>
         <div className="toolbar-actions">
+          <button type="button" className="btn" onClick={() => setSummaryRequest((n) => n + 1)}>AI 요약</button>
           <button type="button" className="btn" onClick={onEdit}>수정</button>
           <button type="button" className="btn btn-danger" onClick={openDeletePreview}>삭제</button>
         </div>
@@ -108,6 +112,8 @@ export default function GoalDetail({ goalId, onEdit, onDeleted, onBack }) {
         />
       )}
     </article>
+    <AiPanel goalId={goal.id} goalTitle={goal.title} summaryRequest={summaryRequest} />
+    </div>
   );
 }
 
