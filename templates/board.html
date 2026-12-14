@@ -8,7 +8,13 @@
   <script src="{{ url_for('static', filename='board.js') }}" defer></script>
 </head>
 <body>
-  <header><a class="brand" href="#">크래프톤 개념 노트</a><a class="button" href="#write">+ 학습 기록 남기기</a></header>
+  <header><a class="brand" href="#">크래프톤 개념 노트</a>
+    <nav class="actions" aria-label="게시판 메뉴">
+      <a class="button secondary" href="{{ url_for('compare_page') }}">RAG 비교</a>
+      <a class="button secondary" href="{{ url_for('logs') }}">실행 로그</a>
+      <a class="button" href="#write">+ 학습 기록 남기기</a>
+    </nav>
+  </header>
   <button id="open-chat" type="button" aria-controls="chat-panel" aria-expanded="false">AI 도우미</button>
   <aside id="chat-panel" aria-labelledby="ask-heading" hidden>
       <div class="chat-heading"><h2 id="ask-heading">AI 도우미</h2><button id="close-chat" class="secondary" type="button">닫기</button></div>

@@ -81,7 +81,7 @@ class BoardDB:
             query['created_at'] = {key: datetime.combine(value, datetime.min.time(), timezone.utc)
                                    for key, value in (('$gte', date_from), ('$lt', date_to)) if value}
         return [serialize(post) for post in self.db.posts.find(
-            query, {'title': 1, 'tags': 1, 'created_at': 1}
+            query, {'title': 1, 'tags': 1, 'created_at': 1, 'revision': 1}
         ).sort([('created_at', -1), ('_id', 1)]).limit(10)]
 
     def create_post(self, title, body, tags, author=None):

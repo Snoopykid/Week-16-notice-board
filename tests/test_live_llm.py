@@ -4,6 +4,7 @@ import traceback
 from unittest.mock import MagicMock, Mock
 
 import httpx
+from dotenv import dotenv_values
 from openai import APITimeoutError
 from pydantic import BaseModel
 import pytest
@@ -211,3 +212,18 @@ def test_live_rag_seed_questions(provider, app):
     assert q2.json['insufficient_evidence'] is True
     assert not any(character.isdecimal() for character in q2.json['answer'])
     assert db.posts.count_documents({'embedding': {'$exists': True}}) == 32
+
+
+def test_provider_gemini_chat_json_object():
+    if os.getenv('BOARD_TEST_OPENAI') != '1':
+        pytest.skip('실제 호출은 BOARD_TEST_OPENAI=1로 명시 실행')
+    file_values = dotenv_values(llm.ENV_FILE)
+    key, model = ((os.getenv(name, file_values.get(name)) or '').strip()
+                  for name in ('GEMINI_API_KEY', 'GEMINI_CHAT_MODEL'))
+    if not key:
+        pytest.skip('GEMINI_API_KEY 미설정')
+    if not model:
+        pytest.skip('GEMINI_CHAT_MODEL 미설정')
+    result = llm.generate_chat_json('gemini', '입력의 answer와 count를 그대로 가진 JSON 객체를 반환하세요.',
+                                    {'answer': '확인', 'count': 1}, response_model=Answer)
+    assert result == {'answer': '확인', 'count': 1}

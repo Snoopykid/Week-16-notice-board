@@ -2,11 +2,14 @@
 
 import math
 import re
+from concurrent.futures import ThreadPoolExecutor
 from heapq import nsmallest
+from time import monotonic
 
 from pydantic import BaseModel
 
-from board_db import text
+import llm
+from board_db import BoardError, text, validate_id
 from llm import EMBEDDING_DIMENSIONS, ModelError, embed, embedding_model, generate_json, valid_vector
 
 
@@ -216,6 +219,105 @@ class RAG:
                            'chunk_no': chunk['chunk_no'], 'title': post['title'],
                            'text': chunk['text'],
                            'score': math.fsum(a * b for a, b in zip(query, unit_vector(vector), strict=True))}
+
+    def compare(self, question, hits, *, intent, notice=None):
+        hits = [{**hit, 'scope': hit.get('scope', 'full')} for hit in hits]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            pending = [pool.submit(self.compare_cell, question, model, use_rag, hits, notice=notice)
+                       for model in llm.CHAT_PROVIDERS for use_rag in (True, False)]
+            cells = [future.result() for future in pending]
+        self.check_compare_revisions(hits)
+        return {'intent': intent, 'notice': notice,
+                'evidence': [{key: hit[key] for key in ('post_id', 'chunk_no', 'revision', 'scope', 'title')}
+                             for hit in hits], 'cells': cells}
+
+    @staticmethod
+    def whole_post_evidence(post, comments, scope='full'):
+        parts = [post['body']] if scope == 'full' else []
+        return {'post_id': post['id'], 'chunk_no': None, 'revision': post['revision'],
+                'scope': scope, 'title': post['title'], 'text': '\n\n'.join([*parts, *comments])}
+
+    def read_compare_evidence(self, evidence):
+        if not isinstance(evidence, list) or len(evidence) > 10:
+            raise BoardError('invalid_input', '검색 근거는 최대 10건의 목록이어야 합니다.')
+        identifiers = []
+        for item in evidence:
+            if not isinstance(item, dict):
+                raise BoardError('invalid_input', '검색 근거 식별자가 올바르지 않습니다.')
+            try:
+                post_id = validate_id(item.get('post_id'))
+            except BoardError as error:
+                raise BoardError('invalid_input', error.message) from None
+            chunk_no, revision = item.get('chunk_no'), item.get('revision')
+            scope = item.get('scope')
+            if ('chunk_no' not in item or scope not in ('full', 'comments')
+                    or (chunk_no is not None and
+                        (type(chunk_no) is not int or not 0 <= chunk_no < MAX_CHUNKS or scope != 'full'))
+                    or type(revision) is not int or revision < 1):
+                raise BoardError('invalid_input', '검색 근거 식별자가 올바르지 않습니다.')
+            identifiers.append((post_id, chunk_no, revision, scope))
+
+        hits = []
+        for post_id, chunk_no, revision, scope in identifiers:
+            if chunk_no is None:
+                post = self.posts.find_one({'_id': post_id, 'revision': revision}, {
+                    'title': 1, 'revision': 1, 'body': 1, 'comments.body': 1,
+                })
+                if post is None:
+                    raise index_changed()
+                hits.append(self.whole_post_evidence(
+                    {**post, 'id': post_id}, [comment['body'] for comment in post['comments']], scope))
+                continue
+            post = self.posts.find_one({'_id': post_id}, {
+                'title': 1, 'revision': 1, 'embedding.revision': 1,
+                'embedding.chunks.chunk_no': 1, 'embedding.chunks.text': 1,
+            })
+            embedding = (post or {}).get('embedding', {})
+            chunk = next((chunk for chunk in embedding.get('chunks', []) if chunk['chunk_no'] == chunk_no), None)
+            if not post or post['revision'] != revision or embedding.get('revision') != revision or chunk is None:
+                raise index_changed()
+            hits.append({'post_id': post_id, 'chunk_no': chunk_no, 'revision': revision,
+                         'title': post['title'], 'text': chunk['text'], 'scope': scope})
+        return hits
+
+    def check_compare_revisions(self, hits):
+        if hits:
+            current = {post['_id']: post['revision'] for post in self.posts.find(
+                {'_id': {'$in': list({hit['post_id'] for hit in hits})}}, {'revision': 1})}
+            if any(current.get(hit['post_id']) != hit['revision'] for hit in hits):
+                raise index_changed()
+
+    @staticmethod
+    def compare_cell(question, model, use_rag, hits, *, notice=None):
+        cell = {'model': model, 'model_name': llm.chat_model_name(model), 'rag': use_rag,
+                'status': 'ok', 'answer': None, 'sources': [], 'error': None, 'insufficient_evidence': False}
+        if use_rag and notice:
+            return {**cell, 'answer': notice}
+        data = {'question': question}
+        if use_rag:
+            instructions = GROUNDING_RULES
+            data['chunks'] = [{key: hit[key] for key in ('post_id', 'chunk_no', 'title', 'text')} for hit in hits]
+            if not hits:
+                data['evidence_status'] = '검색된 근거 없음'
+        else:
+            instructions = ('질문에 한국어로 답하세요. 게시판 자료는 제공되지 않습니다. '
+                            'answer(문자열), source_ids(빈 배열), insufficient_evidence(불리언)를 반환하세요.')
+        token = llm.request_deadline.set(monotonic() + llm.TIMEOUT)
+        try:
+            result = llm.generate_chat_json(model, instructions, data, response_model=GroundedAnswer)
+        except ModelError as error:
+            cell.update(status='failed', error={'code': error.code, 'message': error.message})
+        finally:
+            llm.request_deadline.reset(token)
+        if cell['status'] == 'ok':
+            cell['answer'] = result['answer'].strip() or (
+                INSUFFICIENT_ANSWER if use_rag else '모델이 빈 답을 돌려줬습니다')
+            if use_rag:
+                cell['insufficient_evidence'] = result['insufficient_evidence']
+                allowed = {hit['post_id']: hit['title'] for hit in hits}
+                cell['sources'] = [{'post_id': post_id, 'title': allowed[post_id]}
+                                   for post_id in dict.fromkeys(result['source_ids']) if post_id in allowed]
+        return cell
 
     def ask(self, question: str) -> dict:
         question = text(question, '질문', MAX_QUESTION_LENGTH)

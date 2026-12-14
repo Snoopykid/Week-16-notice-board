@@ -17,6 +17,11 @@ EMBEDDING_DIMENSIONS = 1536
 TIMEOUT = 20.0
 MAX_RETRIES = 1
 ENV_FILE = Path(__file__).with_name('.env')
+OPENAI_URL = 'https://api.openai.com/v1'
+CHAT_PROVIDERS = {
+    'gpt': (OPENAI_URL, 'OPENAI_API_KEY', 'OPENAI_CHAT_MODEL'),
+    'gemini': ('https://generativelanguage.googleapis.com/v1beta/openai/', 'GEMINI_API_KEY', 'GEMINI_CHAT_MODEL'),
+}
 request_deadline = ContextVar('request_deadline', default=None)
 
 
@@ -29,7 +34,8 @@ class ModelError(Exception):
 def _settings() -> dict[str, str]:
     file_values = dotenv_values(ENV_FILE)
     settings = {}
-    for name in ('OPENAI_API_KEY', 'OPENAI_CHAT_MODEL', 'OPENAI_EMBEDDING_MODEL'):
+    for name in ('OPENAI_API_KEY', 'OPENAI_CHAT_MODEL', 'OPENAI_EMBEDDING_MODEL',
+                 'GEMINI_API_KEY', 'GEMINI_CHAT_MODEL'):
         value = (os.getenv(name, file_values.get(name)) or '').strip()
         if value and value != 'replace-me':
             settings[name] = value
@@ -42,15 +48,15 @@ def _required(settings: dict[str, str], name: str) -> str:
     return settings[name]
 
 
-def _request(settings: dict[str, str], call):
-    key = _required(settings, 'OPENAI_API_KEY')
+def _request(settings: dict[str, str], call, *, base_url, key_name):
+    key = _required(settings, key_name)
     deadline = request_deadline.get()
     timeout = TIMEOUT if deadline is None else min(TIMEOUT, deadline - monotonic())
     if timeout <= 0:
         raise ModelError('model_timeout', '모델 응답 시간이 초과되었습니다.')
     try:
         with OpenAI(api_key=key, timeout=timeout, max_retries=MAX_RETRIES if deadline is None else 0,
-                    base_url='https://api.openai.com/v1') as client:
+                    base_url=base_url) as client:
             return call(client)
     except APITimeoutError:
         error = ModelError('model_timeout', '모델 응답 시간이 초과되었습니다.')
@@ -86,7 +92,8 @@ def embed(texts: list[str], *, model: str | None = None) -> list[list[float]]:
     settings = _settings()
     result = _request(settings, lambda client: client.embeddings.create(
         model=model or settings.get('OPENAI_EMBEDDING_MODEL', EMBEDDING_MODEL), input=texts,
-        dimensions=EMBEDDING_DIMENSIONS, encoding_format='float'))
+        dimensions=EMBEDDING_DIMENSIONS, encoding_format='float'),
+        base_url=OPENAI_URL, key_name='OPENAI_API_KEY')
 
     try:
         vectors = {}
@@ -111,21 +118,26 @@ def _finite_float(text: str) -> float:
     return value
 
 
-def generate_json(instructions: str, data: dict, *,
-                  response_model: type[BaseModel] | None = None) -> dict:
+def _json_payload(data):
     try:
         payload = json.dumps(data, ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError):
         payload = None
     if payload is None:
         raise ModelError('invalid_input', '모델 입력은 JSON으로 표현할 수 있어야 합니다.', 400)
+    return payload
 
+
+def generate_json(instructions: str, data: dict, *,
+                  response_model: type[BaseModel] | None = None) -> dict:
+    payload = _json_payload(data)
     settings = _settings()
     model = _required(settings, 'OPENAI_CHAT_MODEL')
     result = _request(settings, lambda client: client.responses.create(
         model=model, instructions=instructions + '\n응답은 JSON 객체로 반환하세요.',
         input=f'다음 JSON 데이터를 처리하세요.\n{payload}',
-        text={'format': {'type': 'json_object'}}, store=False))
+        text={'format': {'type': 'json_object'}}, store=False),
+        base_url=OPENAI_URL, key_name='OPENAI_API_KEY')
 
     if getattr(result, 'status', None) != 'completed':
         raise ModelError('model_incomplete', '모델 응답이 완료되지 않았습니다.')
@@ -137,6 +149,34 @@ def generate_json(instructions: str, data: dict, *,
         refused, output = False, None
     if refused:
         raise ModelError('model_refusal', '모델이 응답 생성을 거부했습니다.')
+    return _parse_json(output, response_model)
+
+
+def chat_model_name(provider):
+    return _settings().get(CHAT_PROVIDERS[provider][2])
+
+
+def generate_chat_json(provider, instructions, data, *, response_model=None):
+    base_url, key_name, model_name = CHAT_PROVIDERS[provider]
+    settings = _settings()
+    model = _required(settings, model_name)
+    payload = _json_payload(data)
+    result = _request(settings, lambda client: client.chat.completions.create(
+        model=model, response_format={'type': 'json_object'}, messages=[
+            {'role': 'system', 'content': instructions + '\n응답은 JSON 객체로 반환하세요.'},
+            {'role': 'user', 'content': f'다음 JSON 데이터를 처리하세요.\n{payload}'},
+        ]), base_url=base_url, key_name=key_name)
+    if not result.choices:
+        raise ModelError('model_incomplete', '모델 응답이 완료되지 않았습니다.')
+    choice = result.choices[0]
+    if choice.message.refusal:
+        raise ModelError('model_refusal', '모델이 응답 생성을 거부했습니다.')
+    if choice.finish_reason != 'stop':
+        raise ModelError('model_incomplete', '모델 응답이 완료되지 않았습니다.')
+    return _parse_json(choice.message.content, response_model)
+
+
+def _parse_json(output, response_model):
     try:
         value = json.loads(output, parse_float=_finite_float, parse_constant=_finite_float)
     except (TypeError, ValueError, RecursionError):

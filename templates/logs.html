@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>실행 로그 · 크래프톤 개념 노트</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='board.css') }}">
+</head>
+<body>
+  <header><a class="brand" href="{{ url_for('index') }}">크래프톤 개념 노트</a></header>
+  <main>
+    <h1>실행 로그</h1>
+    {% if database_error %}
+      <p role="alert">{{ database_error }}</p>
+    {% else %}
+    <form class="actions log-filter" method="get" action="{{ url_for('logs') }}">
+      <label for="log-status">상태</label>
+      <select id="log-status" name="status">
+        <option value="" disabled{% if not status %} selected{% endif %}>상태 선택</option>
+        {% for value in statuses %}
+          <option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">필터 적용</button>
+      <a class="button secondary" href="{{ url_for('logs') }}">전체</a>
+    </form>
+    {% if unknown_status %}<p>알 수 없는 상태 필터</p>{% endif %}
+    {% if runs %}
+      <div class="log-table" role="region" aria-label="최근 실행" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">시작 시각</th><th scope="col">모드</th><th scope="col">의도</th><th scope="col">상태</th><th scope="col">소요 시간</th><th scope="col">도구 호출 수</th><th scope="col">실패 코드</th></tr></thead>
+          <tbody>
+            {% for run in runs %}
+              <tr>
+                <td><a href="{{ url_for('logs', run=run._id, status=status, _anchor='run-detail') }}"{% if run_id == run._id %} aria-current="true"{% endif %}>{{ run.started_at.astimezone().strftime('%Y-%m-%d %H:%M:%S') }}</a></td>
+                <td>{{ run.mode }}</td><td>{{ run.intent or '-' }}</td><td>{{ run.status }}</td>
+                <td>{{ run.duration_ms }} ms</td><td>{{ run.tool_count }}</td>
+                <td>{{ run.failure_codes | join(', ') or '-' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>저장된 실행이 없습니다</p>
+    {% endif %}
+    {% if run_id is not none %}
+      <section id="run-detail">
+        {% if selected is none %}
+          <p>해당 실행을 찾을 수 없습니다</p>
+        {% else %}
+          <h2>실행 상세</h2>
+          <p class="body">{{ selected._id }}</p>
+          <div class="feature-grid">
+            {% for heading, calls, is_agent in [('에이전트 호출', agent_calls, true), ('MCP 서버 호출', mcp_calls, false)] %}
+              <section>
+                <h3 id="calls-{{ loop.index }}">{{ heading }}</h3>
+                {% if calls %}
+                  <div class="log-table" role="region" aria-labelledby="calls-{{ loop.index }}" tabindex="0">
+                    <table>
+                      <thead><tr><th scope="col">{{ '순서' if is_agent else '시작 시각' }}</th><th scope="col">도구명</th><th scope="col">게시글 ID</th><th scope="col">상태</th><th scope="col">오류 코드</th>{% if is_agent %}<th scope="col">재시도 여부</th>{% endif %}<th scope="col">소요 시간</th></tr></thead>
+                      <tbody>
+                        {% for call in calls %}
+                          <tr>
+                            <td>{{ call.order if is_agent else call.started_at.astimezone().strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                            <td>{{ call.tool }}</td><td>{{ call.post_id or '-' }}</td><td>{{ call.status }}</td>
+                            <td>{{ call.error or '-' }}</td>
+                            {% if is_agent %}<td>{% if call.retry_number %}재시도 {{ call.retry_number }}회차{% else %}-{% endif %}</td>{% endif %}
+                            <td>{{ call.duration_ms }} ms</td>
+                          </tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                {% else %}
+                  <p>기록된 도구 호출이 없습니다</p>
+                {% endif %}
+              </section>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+    {% endif %}
+  </main>
+</body>
+</html>

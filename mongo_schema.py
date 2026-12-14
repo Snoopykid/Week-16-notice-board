@@ -49,6 +49,9 @@ def initialize_database(db):
             db.command('collMod', name, validator=validator)
     db.posts.create_index([('created_at', -1), ('_id', 1)])
     db.posts.create_index([('tags', 1), ('created_at', -1), ('_id', 1)])
+    db.agent_runs.create_index([('started_at', -1)])
+    db.agent_tool_calls.create_index([('run_id', 1), ('order', 1)])
+    db.mcp_tool_calls.create_index([('run_id', 1), ('started_at', 1)])
     try:
         db.counters.update_one({'_id': 'posts'}, {'$setOnInsert': {'seq': 32}}, upsert=True)
     except DuplicateKeyError:

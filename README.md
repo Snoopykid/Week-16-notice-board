@@ -150,3 +150,20 @@ Remove-Item Env:BOARD_TEST_OPENAI
 
 Q1은 BFS 방문 표시 시점의 이유와 7번 글 출처를 확인합니다. Q2는 스레드 문맥 교환 평균 실측값을 묻고 근거 부족 응답을 확인합니다.
 
+## RAG 비교
+
+게시판 상단의 **RAG 비교**(`GET /rag/compare`)에서 같은 질문을 GPT와 Gemini에 각각 게시판 근거를 넣고 빼서 보낼 수 있습니다. GPT에는 `OPENAI_API_KEY`·`OPENAI_CHAT_MODEL`, Gemini에는 `GEMINI_API_KEY`·`GEMINI_CHAT_MODEL`을 설정하세요. 두 생성 모델은 Chat Completions의 `json_object` 형식을 지원해야 합니다. 게시판 근거 검색에는 기존 OpenAI 임베딩 설정을 씁니다.
+
+- `POST /api/rag/compare`에 `{question}`을 보내면 `intent`, `notice`, `evidence`, `cells`를 반환합니다. AI 도우미와 같은 도구 선택으로 근거를 한 번 모으고 네 칸을 동시에 호출합니다. 게시글 번호나 링크를 지정한 요약은 해당 글을 사용합니다. 댓글만 요청하면 댓글만 사용합니다. 없는 게시글은 단독 두 칸만 호출합니다. 결과는 화면에 표시하고 실행 메타데이터는 `compare` 모드로 기록합니다.
+- `POST /api/rag/compare/cell`에 `{question, model, rag, evidence}`를 보내면 해당 칸만 `{cell}`로 반환합니다. RAG 재시도는 첫 응답의 `post_id`·`chunk_no`·`revision`·`scope`로 저장된 근거를 읽습니다. `chunk_no: null`은 글 단위 근거입니다. 게시글이나 청크가 바뀌어 동일한 근거를 쓸 수 없으면 409 `rag_revision_changed`를 반환합니다.
+
+## 실행 로그
+
+`GET /logs`에서 최근 실행 100건과 실행별 에이전트·MCP 호출을 읽을 수 있습니다. 목록 필터는 `?status=ok|partial|timed_out`, 상세는 `?run=<run_id>`를 사용합니다. 시작 시각은 서버 로컬 시간으로 표시합니다. 이 페이지는 접속 주소가 `127.0.0.1` 또는 `::1`일 때만 열립니다. 루프백으로 연결하는 리버스 프록시를 통해 페이지를 외부에 노출하면 이 주소 제한이 무력화됩니다.
+
+위의 격리 MongoDB 테스트 서버를 사용해 두 기능을 검증합니다. Gemini 실호출 테스트는 `BOARD_TEST_OPENAI=1`과 Gemini 키·모델명이 설정됐을 때만 실행합니다.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_rag_compare.py tests/test_logs.py tests/test_live_llm.py::test_provider_gemini_chat_json_object -q -rs
+```
+
