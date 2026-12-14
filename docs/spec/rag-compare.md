@@ -59,13 +59,16 @@
 | 근거 수집 실패 (MCP·검색 오류) | 네 칸 모두 호출하지 않고 오류를 돌려준다 | "근거를 모으지 못했습니다" 안내, 다시 비교 가능 |
 | Gemini 키·모델명 미설정 | Gemini 두 칸만 `model_not_configured`로 실패 처리한다 | 그 두 칸에 "모델 설정 필요"와 다시 시도, GPT 칸은 정상 |
 | GPT 키·모델명 미설정 | 도구 선택(`select_tool`)이 GPT 설정을 쓰므로 도구 선택 실패로 보고 요청 전체를 503으로 실패 처리한다(주인님 결정 2026-12-14) | "요청 종류를 정하지 못했습니다. 다시 비교해 주세요", 칸을 그리지 않음 |
+| RAG 칸, 모델이 근거 부족 표시 + 빈 답 | `compare_cell`이 `answer`를 `INSUFFICIENT_ANSWER`로 바꾸고 `insufficient_evidence: true`, `status: ok` | "게시판 글과 댓글에서 질문에 답할 충분한 근거를 찾지 못했습니다"와 "근거 부족" 표시, 다시 시도 없음 |
+| RAG 칸, 모델이 근거 부족 표시 + 답 있음 | 답을 그대로 두고 `insufficient_evidence: true`, `status: ok` | 모델 답과 "근거 부족" 표시 |
+| 근거 부족 표시 없이 빈 답 | 실패로 바꾸지 않는다(`status: ok`, `insufficient_evidence: false`). RAG 칸은 `answer`를 `INSUFFICIENT_ANSWER`로, 단독 칸은 "모델이 빈 답을 돌려줬습니다"로 바꾼다 | 해당 안내 문구, 다시 시도 없음 |
 | 일부 칸 호출 실패 (시간 초과·형식 오류 등) | 그 칸만 실패로 표시하고 나머지는 유지한다 | 실패 칸에만 오류 안내와 "다시 시도" 버튼 |
 | 다시 시도 | 그 칸 하나만 같은 요청·같은 근거로 다시 호출한다(도구 선택·근거 수집 없음) | 그 칸만 갱신, 다른 칸은 그대로 |
 | 다시 시도 중 근거 글이 수정·삭제됨 | 모델을 호출하지 않고 `rag_revision_changed`(409)로 응답한다 | "게시글이 변경되었습니다. 다시 비교해 주세요" |
 
 **세부 규칙**
 - 응답 형식: `intent`는 선택된 요청 종류, `notice`는 clarify·없는 번호 안내(없으면 `null`). `evidence` 항목은 `{post_id, revision, chunk_no, scope, title}`이며 `chunk_no`가 `null`이면 글 전체, `scope`는 `full`/`comments`(조각이면 `full`).
-- 칸 형식: `status`는 `ok`/`failed`, `error`는 성공 시 `null`, 실패 시 `{code, message}`. 없는 번호의 RAG 칸은 `status: ok`, `answer`에 안내 문구, 모델 미호출.
+- 칸 형식: `status`는 `ok`/`failed`, `error`는 성공 시 `null`, 실패 시 `{code, message}`. 없는 번호의 RAG 칸은 `status: ok`, `answer`에 안내 문구, 모델 미호출. 칸에 `insufficient_evidence`(불리언)를 둔다: RAG 칸은 모델이 돌려준 값, 단독 칸·실패 칸·없는 번호 칸은 `false`. 근거 부족·빈 답 안내 문구는 서버(`compare_cell`)가 `answer`에 넣고, 화면은 `answer`를 그대로 그리며 `insufficient_evidence`가 true면 "근거 부족" 표시만 붙인다. 재시도(`/api/rag/compare/cell`)도 같은 `compare_cell`을 거치므로 같은 규칙이 적용된다.
 - 재시도 응답: `{cell: {...}}`. 근거 목록은 다시 보내지 않는다.
 - `rag_revision_changed`: 비교 API에서는 HTTP 409. 기존 `/api/rag/ask`는 503 그대로.
 - 재시도 입력 검증(어기면 400 `invalid_input`, 검색·모델 호출 없음): `model`은 `gpt`·`gemini`, `rag`는 불리언. `rag`가 true면 `evidence`는 0~10건 목록이고 각 항목은 `post_id`(기존 `validate_id`), `revision`(1 이상 정수), `chunk_no`(`null` 또는 0~127 정수), `scope`(`full`/`comments`, 조각이면 `full`만). `rag`가 false면 `evidence`는 무시한다. 서버는 식별자로 DB에서 원문(조각 본문 또는 글 본문·댓글)을 다시 읽고, 브라우저가 보낸 본문은 받지 않는다.
@@ -76,12 +79,12 @@
 
 - **수정·추가 파일:**
   - `chat_agent.py`: 근거 수집 부분을 함수로 꺼내 비교에서 재사용한다(`select_tool`·`summary_post_id`는 그대로 사용). AI 도우미의 동작과 기록 방식은 바뀌지 않아야 한다.
-  - `rag.py`: `compare`가 의미 검색 대신 위 근거 수집 결과를 받는다. `read_compare_evidence`를 새 식별자 형식(글 전체·조각, scope, 최대 10건)으로 바꾼다. `compare_cell`은 글 단위 근거(본문·댓글)도 받는다.
+  - `rag.py`: `compare`가 의미 검색 대신 위 근거 수집 결과를 받는다. `read_compare_evidence`를 새 식별자 형식(글 전체·조각, scope, 최대 10건)으로 바꾼다. `compare_cell`은 글 단위 근거(본문·댓글)도 받고, 근거 부족·빈 답 규칙(`INSUFFICIENT_ANSWER` 재사용)과 `insufficient_evidence` 필드를 넣는다.
   - `app.py`: `/api/rag/compare`가 MCP 클라이언트와 DB를 넘겨 실행을 기록한다. clarify·도구 선택 실패 응답을 추가한다.
   - `llm.py`: 이전 설계 그대로(공급자 선택과 `generate_chat_json`).
-  - `static/rag_compare.js`·`templates/rag_compare.html`: `notice` 표시, 근거 목록 글 단위 중복 제거, 새 식별자로 재시도, 없는 번호 칸의 다시 시도 숨김.
+  - `static/rag_compare.js`·`templates/rag_compare.html`: `notice` 표시, 근거 목록 글 단위 중복 제거, 새 식별자로 재시도, 없는 번호 칸의 다시 시도 숨김, `renderCell`에서 `insufficient_evidence`가 true면 "근거 부족" 표시.
   - `README.md`, `tests/test_rag_compare.py`(재시도 식별자 형식 변경에 맞춰 수정)
-- **API·데이터 변경:** `/api/rag/compare` 응답에 `intent`·`notice`를 추가하고 `evidence` 항목 형식을 `{post_id, revision, chunk_no|null, scope, title}`로 바꾼다. `/api/rag/compare/cell`의 `evidence` 검증을 위 규칙으로 바꾼다. `agent_runs.mode`에 `compare` 값이 추가된다(스키마 변경 없음). 새 패키지는 없다.
+- **API·데이터 변경:** `/api/rag/compare` 응답에 `intent`·`notice`를 추가하고 `evidence` 항목 형식을 `{post_id, revision, chunk_no|null, scope, title}`로 바꾼다. `/api/rag/compare/cell`의 `evidence` 검증을 위 규칙으로 바꾼다. 칸 객체에 `insufficient_evidence`(불리언)를 추가한다(비교·재시도 응답 공통). `agent_runs.mode`에 `compare` 값이 추가된다(스키마 변경 없음). 새 패키지는 없다.
 - **선택한 방식과 이유:**
   - 요청 종류 선택과 근거 수집은 AI 도우미 코드를 재사용한다. 1·2절이 "AI 도우미와 같은 방식"을 요구하고, 이미 검증된 경로다. 대안인 DB 직접 조회는 단순하지만 방식이 갈라지고 실행 로그에 남지 않는다.
   - 요약 요청에 MCP `summarize_thread` 대신 `get_post` 원문을 쓴다. 내부 GPT 요약이 근거에 섞이면 두 모델 비교가 공정하지 않다.
