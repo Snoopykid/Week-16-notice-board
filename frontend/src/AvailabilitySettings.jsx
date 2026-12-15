@@ -115,7 +115,7 @@ export default function AvailabilitySettings() {
           <p className="text-success" role="status">{savedMessage}</p>
           <div className="form-actions">
             <button type="button" className="btn" onClick={addWindow}>시간대 추가</button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>활동 시간 저장</button>
+            <button type="submit" className="btn btn-ink" disabled={busy}>활동 시간 저장</button>
           </div>
         </form>
       )}

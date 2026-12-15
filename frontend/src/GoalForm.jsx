@@ -80,7 +80,7 @@ export default function GoalForm({ goalId, onSaved, onCancel }) {
           <ErrorMessage error={error} onReload={isEdit ? loadGoal : undefined} />
           <div className="form-actions">
             <button type="button" className="btn" onClick={onCancel}>취소</button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>{isEdit ? '변경 저장' : '목표 만들기'}</button>
+            <button type="submit" className="btn btn-ink" disabled={busy}>{isEdit ? '변경 저장' : '목표 만들기'}</button>
           </div>
         </form>
       )}

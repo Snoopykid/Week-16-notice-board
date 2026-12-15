@@ -77,13 +77,21 @@ export default function WeekCalendar({ refreshKey = 0 }) {
   return (
     <section className="calendar" aria-labelledby="calendar-title">
       <div className="calendar-toolbar">
-        <h1 id="calendar-title" className="calendar-title">{weekLabel}</h1>
-        <div className="toolbar-actions">
-          <button type="button" className="btn" onClick={() => setWeekStart(addDays(weekStart, -7))}>이전 주</button>
-          <button type="button" className="btn" onClick={() => setWeekStart(startOfWeek(toSeoulWall(new Date())))}>이번 주</button>
-          <button type="button" className="btn" onClick={() => setWeekStart(addDays(weekStart, 7))}>다음 주</button>
-          <button type="button" className="btn btn-primary" onClick={handleNewButton}>새 약속</button>
+        <div className="week-nav">
+          <button type="button" className="btn-arrow" aria-label="이전 주" onClick={() => setWeekStart(addDays(weekStart, -7))}>
+            <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+          </button>
+          <h1 id="calendar-title" className="calendar-title">
+            <span>{weekLabel}</span>
+            {/* 가장 긴 날짜 문구만큼 자리를 미리 잡아, 주가 바뀌어도 다음 주 버튼이 움직이지 않게 한다. */}
+            <span className="calendar-title-sizer" aria-hidden="true">2088년 88월 88일 – 2088년 88월 88일</span>
+          </h1>
+          <button type="button" className="btn-arrow" aria-label="다음 주" onClick={() => setWeekStart(addDays(weekStart, 7))}>
+            <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <button type="button" className="btn-text" onClick={() => setWeekStart(startOfWeek(toSeoulWall(new Date())))}>이번 주</button>
         </div>
+        <button type="button" className="btn btn-ink" onClick={handleNewButton}>새 약속</button>
       </div>
 
       <div className="calendar-legend" aria-label="일정 종류">

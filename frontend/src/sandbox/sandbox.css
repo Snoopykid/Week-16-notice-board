@@ -1,6 +1,7 @@
 /* 개발자 모드 전용. 공통 토큰(styles.css :root)과 .table·.btn을 그대로 쓴다. */
 .sandbox { max-width: 1200px; }
 .sandbox h2 { font-size: 1.15rem; margin: 8px 0 0; }
+.sandbox h3, .sandbox h4 { font-family: var(--font-display); letter-spacing: -0.02em; }
 .sandbox h3 { font-size: 1rem; margin: 12px 0 0; }
 .sandbox h4 { font-size: 0.95rem; margin: 0; }
 .sandbox-section { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -20,4 +21,4 @@
 .sandbox-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .sandbox-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }
 .sandbox-answer-text { white-space: pre-wrap; margin: 6px 0; }
-.sandbox-chat-mode { padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
+.sandbox-chat-mode { padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }

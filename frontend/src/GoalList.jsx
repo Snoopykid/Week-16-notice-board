@@ -27,7 +27,7 @@ export default function GoalList({ offset, onChangeOffset, onOpen, onCreate }) {
     <section className="page" aria-labelledby="goals-title">
       <div className="page-header">
         <h1 id="goals-title">목표</h1>
-        <button type="button" className="btn btn-primary" onClick={onCreate}>새 목표</button>
+        <button type="button" className="btn btn-ink" onClick={onCreate}>새 목표</button>
       </div>
 
       <ErrorMessage error={error} />
