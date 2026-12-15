@@ -16,7 +16,10 @@ AI 게시판 도우미 과제의 게시글·댓글을 개인용 목표·메모�
 
 ## 실행 방법과 환경 변수
 
-Python 3.11 이상, Node.js 20.19 이상(20.x) 또는 22.12 이상, Docker와 Compose가 필요합니다. 다음 명령은 Windows PowerShell에서 프로젝트 루트를 기준으로 실행합니다.
+Windows 11 26H2 환경에서 개발되었습니다.
+현재는 아래의 실행 또한 Windows 환경만 지원합니다.
+
+Python 3.11 이상, Node.js 20.19 이상(20.x) 또는 22.12 이상, Docker와 Compose가 필요합니다.
 
 ### 처음 한 번
 
@@ -29,29 +32,36 @@ Pop-Location
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-`.env`를 열고 `REPLACE_WITH_RANDOM_HEX`를 임의의 16진수 비밀번호로 바꿉니다. Docker Compose의 기본 DB는 아래 URL 형식을 사용합니다. `DATABASE_URL`은 Flask, MCP 서버, 마이그레이션·seed 명령에서도 읽습니다. AI 응답과 자료 색인을 사용하려면 `OPENAI_API_KEY`에 본인의 키를 설정합니다.
+`.env`를 열고 `REPLACE_WITH_RANDOM_HEX`를 임의의 16진수 비밀번호로 바꿉니다.
+처음 DB를 띄울 때 그 비밀번호로 `calendar-db`볼륨 안에 DB 계정이 만들어집니다.
+**비밀번호를 임의로 변경한다면 기존의 DB에 접근하지 못할 수도 있습니다.**
+
+`DATABASE_URL`은 Flask, MCP 서버, 마이그레이션·seed 명령에서도 읽습니다. 
+AI 응답과 자료 색인을 사용하기 위해 `OPENAI_API_KEY`에 본인의 키를 설정하세요.
 
 ```dotenv
 DATABASE_URL=postgresql://calendar:REPLACE_WITH_RANDOM_HEX@127.0.0.1:5432/calendar
-OPENAI_API_KEY=
+OPENAI_API_KEY= USER_API_KEY
 ```
 
 ```powershell
 docker compose up -d --wait
 .venv\Scripts\python.exe -m backend.migrate
-.venv\Scripts\python.exe -m backend.seed
-.venv\Scripts\python.exe -m backend.seed --attachments
+.venv\Scripts\python.exe -m backend.seed # 빈 DB에 예시 데이터 넣기
+.venv\Scripts\python.exe -m backend.seed --attachments # 위의 예시 데이터와 참고 파일 연결하기.
 ```
 
-기본 seed는 목표나 일정이 있는 DB에서는 적재를 거부합니다. `--attachments`는 기존 seed 목표에 파일을 연결합니다. 등록된 자료의 색인은 API 서버의 워커가 처리합니다.
+예시(seed)데이터로 테스트하고 싶다면 `backend.seed`, `backend.seed --attachments` 옵션을 사용하세요.
+새로운 빈 캘린더를 사용하고 싶다면 생략하고, `migrate`만 사용하세요.
 
 ### 한 줄 실행
 
+프로젝트 루트 경로에서
 ```powershell
 .venv\Scripts\python.exe run.py
 ```
 
-브라우저에서 `http://localhost:5173`을 엽니다. `run.py`가 DB, Flask, Vite를 띄우고 Vite의 `/api` 프록시를 Flask에 연결합니다. Ctrl+C로 Flask와 Vite를 종료합니다. DB는 기본 설정에서 계속 실행되며 `docker compose stop`으로 데이터를 유지한 채 정지할 수 있습니다.
+백엔드 서버의 상세 설정은 `config.toml`에서 구성할 수 있습니다.
 
 | `config.toml` 항목 | 기본값 | 용도 |
 | --- | --- | --- |
@@ -59,11 +69,12 @@ docker compose up -d --wait
 | `db.stop_on_exit` | `false` | Compose로 기동한 DB를 종료 시 정지할지 지정합니다. |
 | `backend.host` | `127.0.0.1` | Flask 호스트 |
 | `backend.port` | `5000` | Flask 포트와 Vite 프록시 대상 포트 |
-| `backend.python` | 빈 문자열 | 실행할 Python 경로. 비우면 프로젝트의 `.venv`를 사용합니다. |
+| `backend.python` | "" | 실행할 Python 경로. 비우면 프로젝트의 `.venv`를 사용합니다. |
 | `frontend.host` | `localhost` | Vite 호스트 |
 | `frontend.port` | `5173` | Vite 포트 |
 
-다른 설정 파일을 쓰려면 `run.py --config my.toml`로 실행합니다. 수동 실행 때 Vite 프록시 대상을 바꾸려면 Vite를 띄우는 터미널에서 `API_TARGET`에 Flask URL을 설정합니다.
+
+수동 실행 때 Vite 프록시 대상을 바꾸려면 Vite를 띄우는 터미널에서 `API_TARGET`에 Flask URL을 설정합니다.
 
 ### 수동 실행
 
@@ -110,7 +121,7 @@ npm run dev
 | DELETE | `/api/goals/<uuid:goal_id>/files/<uuid:file_id>` | 첨부 파일 삭제 |
 | POST | `/api/goals/<uuid:goal_id>/sources/<uuid:source_id>/retry` | 색인에 실패한 자료 재시도 |
 | GET | `/api/events` | `from`과 `to` 사이의 기간과 겹치는 일정 목록 조회 |
-| POST | `/api/events` | 일반 약속 생성 |
+| POST | `/api/events` | 일반 약속 생성. `source_message_id`로 약속 초안을 한 번만 저장 |
 | GET | `/api/events/<uuid:event_id>` | 일정 상세 조회 |
 | PATCH | `/api/events/<uuid:event_id>` | 일정 수정 |
 | PATCH | `/api/events/<uuid:event_id>/completion` | 준비 구간의 완료 상태 변경 |
@@ -121,8 +132,8 @@ npm run dev
 | DELETE | `/api/goals/<uuid:goal_id>/availability` | 목표별 설정을 지우고 기본 활동 시간으로 복귀 |
 | GET | `/api/conversations` | `goal_id` 또는 `scope=global` 범위의 대화 목록 조회 |
 | POST | `/api/conversations` | 목표 또는 전체 범위 대화 생성 |
-| GET | `/api/conversations/<uuid:conversation_id>/messages` | 대화 메시지 조회 |
-| POST | `/api/agent/run` | 지정 유형 또는 `auto`로 AI 요청 실행 |
+| GET | `/api/conversations/<uuid:conversation_id>/messages` | 대화 메시지 조회. `event_draft_saved_event_id`로 약속 초안의 저장 여부 확인 |
+| POST | `/api/agent/run` | 지정 유형 또는 `auto`로 AI 요청 실행. 응답의 `message`에 `event_draft_saved_event_id` 포함 |
 | POST | `/api/rag/ask` | 같은 Agent를 `ask` 유형으로 실행 |
 | GET | `/api/plan-proposals/<uuid:proposal_id>` | 계획 초안 조회 |
 | PATCH | `/api/plan-proposals/<uuid:proposal_id>` | 초안 작업과 배치 편집 |
@@ -136,7 +147,7 @@ npm run dev
 | `tasks`, `task_dependencies`, `events` | 목표의 준비 작업에 같은 목표 내 선행 작업을 연결합니다. 작업 하나를 여러 준비 구간으로 배치할 수 있으며 일반 약속의 목표·작업 ID는 비어 있습니다. |
 | `availability_settings`, `availability_windows` | 기본 또는 목표별 설정에 요일별 활동 구간을 연결합니다. |
 | `knowledge_sources`, `chunks` | 목표 본문·메모·파일을 각각 출처로 관리합니다. 출처에 속한 조각에는 텍스트, 페이지 번호, 버전, 벡터가 있습니다. |
-| `conversations`, `messages` | 목표 또는 전체 범위의 대화에 요청·응답과 인용·사용 도구·경고를 저장합니다. |
+| `conversations`, `messages` | 목표 또는 전체 범위의 대화에 요청·응답과 인용·사용 도구·경고, 약속 초안의 저장 일정 ID를 기록합니다. |
 | `agent_runs`, `agent_steps` | 실행 이력에서 요청·응답 메시지를 참조하고 모델 및 도구 호출 단계의 소요 시간과 상태를 기록합니다. |
 | `plan_proposals` | 목표와 Agent 실행에 연결한 초안의 작업·배치·기준 버전·만료 시각을 저장합니다. |
 | `file_deletions` | DB에서 연결을 제거한 로컬 원본을 정리하는 대기열입니다. |
@@ -195,14 +206,20 @@ npm run dev
 | 1 | 발표 안내문에서 마감과 발표 조건을 찾아줘. | `ask` · `succeeded` | `search_knowledge` | 15.2초 | 통과 |
 | 2 | 이 목표의 본문과 추가 메모를 요약해 줘. (AI 요약) | `summarize` · `succeeded` | `get_goal`, `search_knowledge` | 13.2초 | 통과 |
 | 3 | 금요일 14시까지 발표 준비 일정을 잡아줘. | `plan` · `succeeded`, 초안 | `get_goal`, `list_events`, `search_knowledge`, `schedule_tasks` | 48.4초 | 통과 |
-| 4 | 못 끝낸 슬라이드 작업을 반영해 남은 계획을 바꿔줘. | `replan`(`auto` 분류) · `succeeded`, 초안 | `get_goal`, `list_events`, `search_knowledge`, `schedule_tasks` | 38.8초 | 통과, 답변 본문에 내부 ID 노출 |
-| 5 | 첨부하지 않은 행사 안내문에서 준비물을 찾아줘. | `ask` · `succeeded` | `search_knowledge` | 13.0초 | 부분 통과 |
+| 4 | 못 끝낸 슬라이드 작업을 반영해 남은 계획을 바꿔줘. | `replan`(`auto` 분류) · `succeeded`, 초안 | `get_goal`, `list_events`, `search_knowledge`, `schedule_tasks` | 38.8초 → 재실행 32.7초 | 통과 (첫 실행의 내부 ID 노출은 수정 후 재실행에서 해소) |
+| 5 | 첨부하지 않은 행사 안내문에서 준비물을 찾아줘. | `ask` · `succeeded` → 재실행 `limited` | `search_knowledge` | 13.0초 → 재실행 15.0초 | 첫 실행 부분 통과, 수정 후 통과 |
 
 1. **마감과 발표 조건.** 12/18(금) 13:00 PDF 제출, 14:00~16:00 발표, 발표 10분과 질의응답 5분, 슬라이드 8~12장 등의 조건을 안내문 조각 2개와 함께 답했습니다.
 2. **목표 요약.** 목표 본문, 안내문 요구사항과 메모 3개를 포함했습니다. 인용 5개를 표시하고 확인한 부분을 요약했다고 밝혔습니다.
 3. **발표 준비 일정.** 9개 작업을 기존 일정과 겹치지 않는 12개 구간으로 배치했고 부족분은 없었습니다. 모델은 안내문의 발표 당일 프로젝터 점검 시각과 12/16 14:00으로 잡힌 배치가 다르다고 알렸습니다. 확정 후에 작업 9개와 일정 12개가 생성됐습니다.
 4. **남은 계획 재조정.** 완료 작업 3개를 재배치 대상에서 제외하고 완료 구간 4개를 보존했습니다. 180분짜리 슬라이드 작업은 이미 완료된 30분을 빼고 150분만 배치했습니다. 교체 대상은 미완료 구간 8개였고, 답변 본문에 목표와 안내문의 내부 UUID가 노출됐습니다.
 5. **첨부하지 않은 안내문.** 첨부된 발표 안내문을 질문의 행사 안내문으로 해석해 준비물을 인용과 함께 답했습니다. 실제 첨부를 인용했지만 질문에서 지정한 자료가 첨부되지 않았다는 점을 짚지 않았습니다. 12월 12일에 같은 질문을 했을 때는 `limited`와 `INSUFFICIENT_EVIDENCE`가 반환됐습니다.
+
+**수정 후 재실행 (2026-12-15).** 답변의 UUID 차단, 없는 자료 질문 지시, 회복된 도구 실패 경고 제외, 약속 초안 중복 저장 방지를 반영한 뒤 같은 방식으로 4·5번을 다시 실행했습니다.
+
+- 5번은 `limited`와 `INSUFFICIENT_EVIDENCE`로 "근거를 확인하지 못했다"고 답했고, 비슷한 첨부 자료를 대신 인용하지 않았습니다.
+- 4번은 확정한 계획의 첫 작업을 완료 처리한 뒤 실행했습니다. 완료 구간 1개를 보존하고 미완료 구간 4개를 교체 대상으로 제안했습니다.
+- 3·4번 답변 본문과 대화 기록의 assistant 메시지 전체에서 UUID가 0건이었습니다.
 
 ## 구현하며 배운 점
 
@@ -214,10 +231,10 @@ npm run dev
 
 | 관찰된 한계 | 개선 아이디어 |
 | --- | --- |
-| 실제 모델은 같은 질문에서도 다른 결과를 냅니다. 5번에서는 비슷한 첨부 자료를 질문이 지정한 자료로 해석했습니다. | 지정한 자료를 찾을 수 없으면 먼저 그 사실을 밝히고, 유사 자료를 쓸 때는 실제 파일명을 붙이도록 지시하고 검증합니다. |
+| 실제 모델은 같은 질문에서도 다른 결과를 냅니다. 5번 첫 실행에서는 비슷한 첨부 자료를 질문이 지정한 자료로 해석했습니다. 지시를 보강한 뒤에는 근거 부족으로 답했지만, "그 자료는 첨부되어 있지 않다"고 명시하지는 않습니다. | 질문이 가리키는 자료명과 첨부 목록을 서버에서 대조해 없는 자료임을 답변 앞에 고정 문구로 붙이는 방법을 검토합니다. |
 | 검색 전 범위에 코사인 점수 0.30을 동일하게 적용합니다. 임계값 통과만으로 질문의 모든 조건을 뒷받침하는지는 알 수 없습니다. | 근거가 있는 질문과 없는 질문을 함께 평가해 임계값과 상위 결과의 적합성을 조정합니다. |
-| 구조화된 인용 검증과 별개로 4번의 자유 서술 본문에 내부 ID가 노출됐습니다. 가짜 모델 기반 테스트는 이 출력 형식을 놓쳤습니다. | 해당 형식을 회귀 사례에 추가하고, 본문에서 내부 식별자가 노출되는지 확인합니다. |
-| 약속 초안의 저장 완료 상태가 화면에만 남습니다. 대화를 다시 열면 같은 약속을 저장할 수 있습니다. | 서버에 초안과 확정된 일정의 연결을 저장해 중복 저장을 방지합니다. |
+| 답변 본문의 UUID는 서버에서 `[내부 ID]`로 치환합니다. 모델이 ID 대신 제목을 쓰도록 지시했지만, 치환은 형식 기반이라 UUID가 아닌 내부 값은 걸러 내지 못합니다. | 본문에 들어갈 수 있는 내부 값을 도구 결과에서 모아 대조하는 방식으로 넓힙니다. |
+| 약속 초안 중복 저장은 메시지와 일정 연결(`event_draft_saved_event_id`)로 막습니다. 저장한 일정을 지워도 연결을 유지하므로 같은 초안을 다시 저장할 수 없습니다. | 필요하면 삭제된 일정의 초안을 다시 저장하는 흐름을 별도로 둡니다. |
 | 계획 초안은 생성 30분 뒤 만료됩니다. 로컬 단일 사용을 전제로 하며 첨부 원본도 실행한 PC에 저장됩니다. | 장시간 검토 뒤 입력을 복구하는 흐름과 로컬 원본 백업이 필요합니다. 여러 사용자를 지원하려면 인증과 데이터 분리가 필요합니다. |
 
 ## API 직접 호출 예
