@@ -51,7 +51,7 @@ export default function SandboxChat({ configs }) {
 
       <div className="chat-log" ref={listRef}>
         {messages.length === 0 && !pending && (
-          <p className="muted">모드를 고르고 질문하면, 답변과 함께 모델에 넘긴 청크와 점수를 보여 줍니다.</p>
+          <p className="muted">모드를 고르고 질문하면, 답변과 함께 모델에 넘긴 청크와 점수를 보여 줍니다. 모드는 문서 검색(RAG)만 바꾸며, 일정은 어느 모드에서나 MCP list_events로 실제 캘린더를 조회합니다.</p>
         )}
         <ol className="chat-list">
           {messages.map((message) => (
@@ -102,7 +102,7 @@ export default function SandboxChat({ configs }) {
 }
 
 function ChatTurn({ message }) {
-  const { answer, context, seconds, usage, threshold, top_k: topK } = message.result;
+  const { answer, context, seconds, usage, threshold, top_k: topK, tool_calls: toolCalls = [] } = message.result;
   return (
     <>
       <li className="chat-message is-user">
@@ -117,6 +117,16 @@ function ChatTurn({ message }) {
         <p className="chat-meta">
           <span className="chat-meta-label">인용</span> {answer.citations.length ? answer.citations.join(', ') : '없음'}
           {' · '}{seconds}초{usage && ` · 입력 ${usage.input_tokens} / 출력 ${usage.output_tokens} 토큰`}
+        </p>
+        <p className="chat-meta">
+          <span className="chat-meta-label">MCP</span>{' '}
+          {toolCalls.length === 0 ? '일정 조회 안 함' : toolCalls.map((call, index) => (
+            <span key={index}>
+              {index > 0 && ', '}
+              list_events({call.arguments?.from?.slice(0, 10)} ~ {call.arguments?.to?.slice(0, 10)})
+              {call.ok ? ` → 일정 ${call.events.length}개` : ` → 실패${call.error ? ` ${call.error}` : ''}`}
+            </span>
+          ))}
         </p>
         {message.result.mode !== NO_RAG.name && (
           <details className="chat-meta">
