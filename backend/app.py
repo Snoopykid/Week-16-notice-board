@@ -545,3 +545,9 @@ def delete_goal_availability(goal_id):
             db.execute("DELETE FROM availability_settings WHERE goal_id = %s", (goal_id,))
             schedule_store.update(db, "goals", goal_id, versioned=True)
     return "", 204
+
+
+# 개발자 모드 실험 API는 sandbox 패키지에 분리한다.
+from sandbox.routes import sandbox_api  # noqa: E402
+
+app.register_blueprint(sandbox_api)

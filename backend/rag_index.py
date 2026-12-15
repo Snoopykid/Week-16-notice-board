@@ -22,18 +22,20 @@ OVERLAP = 150
 MAX_EXTRACTED_CHARS = 1_000_000
 
 
-def split_text(text):
+# The parameters exist for the sandbox chunking comparison; the service always uses the defaults.
+# boundary_window=0 disables paragraph boundaries (fixed-length split).
+def split_text(text, size=CHUNK_SIZE, overlap=OVERLAP, boundary_window=200):
     start = 0
     while start < len(text):
-        end = min(start + CHUNK_SIZE, len(text))
-        if end < len(text):
-            boundaries = list(PARAGRAPH.finditer(text, end - 200, end))
+        end = min(start + size, len(text))
+        if end < len(text) and boundary_window:
+            boundaries = list(PARAGRAPH.finditer(text, end - boundary_window, end))
             if boundaries:
                 end = boundaries[-1].end()
         yield text[start:end]
         if end == len(text):
             break
-        start = end - OVERLAP
+        start = end - overlap
 
 
 def embed_texts(texts):

@@ -5,9 +5,10 @@ import GoalList from './GoalList.jsx';
 import GoalDetail from './GoalDetail.jsx';
 import GoalForm from './GoalForm.jsx';
 import AvailabilitySettings from './AvailabilitySettings.jsx';
+import SandboxPage from './sandbox/SandboxPage.jsx';
 
 // 화면 전환 상태는 App이 소유한다. 화면이 다섯 개뿐이라 라우터를 추가하지 않았다.
-// view: {name:'calendar'} | {name:'goals', offset} | {name:'goal', id, offset} | {name:'goal-new'} | {name:'goal-edit', id, offset} | {name:'settings'}
+// view: {name:'calendar'} | {name:'goals', offset} | {name:'goal', id, offset} | {name:'goal-new'} | {name:'goal-edit', id, offset} | {name:'settings'} | {name:'sandbox'}
 // 상세·수정 화면도 목록 offset을 들고 다녀, 목록으로 돌아갈 때 원래 페이지로 복귀한다.
 const NAV_ITEMS = [
   { name: 'calendar', label: '캘린더' },
@@ -47,6 +48,15 @@ export default function App() {
             ))}
           </ul>
         </nav>
+        {/* 개발자 모드는 서비스 메뉴와 구분해 오른쪽에 둔다. */}
+        <button
+          type="button"
+          className="nav-item header-dev"
+          aria-current={current === 'sandbox' ? 'page' : undefined}
+          onClick={() => setView({ name: 'sandbox' })}
+        >
+          개발자 모드
+        </button>
       </header>
 
       <main id="main" className={view.name === 'calendar' ? 'layout-calendar' : 'layout-page'}>
@@ -88,6 +98,7 @@ export default function App() {
           />
         )}
         {view.name === 'settings' && <AvailabilitySettings />}
+        {view.name === 'sandbox' && <SandboxPage />}
       </main>
     </div>
   );

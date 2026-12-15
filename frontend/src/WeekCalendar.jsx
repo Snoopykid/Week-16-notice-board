@@ -5,7 +5,7 @@ import { assignLanes, piecesForDay } from './calendarLayout.js';
 import EventDialog from './EventDialog.jsx';
 import ErrorMessage from './ErrorMessage.jsx';
 
-const HOUR_HEIGHT = 44;
+const HOUR_HEIGHT = 56;
 const SLOT_MINUTES = 30;
 const NEW_EVENT_MINUTES = 60;
 const WEEKDAY_LABELS = ['월', '화', '수', '목', '금', '토', '일'];
@@ -162,26 +162,33 @@ function EventBlock({ piece, onOpen }) {
   const height = Math.max(((endMinute - startMinute) / 60) * HOUR_HEIGHT - 2, 18);
   const timeText = `${formatTime(event.starts_at)}–${formatTime(event.ends_at)}`;
   const kindText = isTask ? `준비 구간${event.completed ? '(완료)' : ''}, 목표 ${event.goal_title}` : '일반 약속';
+  const minutes = endMinute - startMinute;
+  // 짧은 블록은 줄 수를 줄이고, 잘린 내용은 title 툴팁으로 보여 준다.
+  // 한 줄 약 17px: 45분(40px)부터 두 줄, 60분(54px)부터 세 줄이 들어간다.
+  const lines = minutes < 45 ? 1 : minutes < 60 ? 2 : 3;
+  const tooltip = [event.title, timeText, isTask && `목표: ${event.goal_title}`].filter(Boolean).join('\n');
 
   return (
     <button
       type="button"
-      className={`event-block ${kindClass}`}
+      className={`event-block ${kindClass}${lines === 1 ? ' is-short' : ''}`}
       style={{
         top: (startMinute / 60) * HOUR_HEIGHT,
         height,
         left: `calc(${(lane / laneCount) * 100}% + 2px)`,
         width: `calc(${100 / laneCount}% - 4px)`,
       }}
+      title={tooltip}
       aria-label={`${formatDateTime(event.starts_at)}부터 ${formatDateTime(event.ends_at)}까지 ${event.title}, ${kindText}`}
       onClick={onOpen}
     >
       <span className="event-title">
         {isTask && event.completed && <span aria-hidden="true">✓ </span>}
         {event.title}
+        {lines === 1 && ` · ${formatTime(event.starts_at)}`}
       </span>
-      <span className="event-meta">{timeText}</span>
-      {isTask && <span className="event-goal">준비 · {event.goal_title}</span>}
+      {lines >= 2 && <span className="event-meta">{timeText}</span>}
+      {lines === 3 && isTask && <span className="event-goal">준비 · {event.goal_title}</span>}
     </button>
   );
 }
