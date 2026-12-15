@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="ko" data-type="software" data-radius="soft" data-ground="sky" data-buttons="tonal" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>일정 관리: 마감 있는 목표를 위한 AI 일정 관리 앱</title>
+<meta name="description" content="안내문과 메모를 근거로 답하고 준비 작업을 나눠 주간 캘린더의 빈 시간에 배치하는 개인용 웹앱입니다. 내 PC에서 Docker로 실행합니다.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="일정 관리: 마감 있는 목표를 위한 AI 일정 관리 앱">
+<meta property="og:description" content="자료를 근거로 답하고, 준비 작업을 캘린더의 빈 시간에 배치합니다.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0f0f0f">
+<!-- <link rel="canonical" href="https://(배포 도메인이 정해지면)/"> -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- the dealt pairing (plex) plus its Hangul sibling: IBM Plex Sans has no Korean glyphs -->
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Sans+KR:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #0f0f0f; --p-surface: #1a1a1a; --p-ink: #ffffff; --p-muted: #8f8f8f;
+  --p-accent: #dafa9c; --p-accent-ink: #0f0f0f; --p-action: #dafa9c; --p-action-ink: #0f0f0f;
+  --p-inv-bg: #ffffff; --p-inv-surface: #ececec; --p-inv-ink: #0f0f0f; --p-inv-muted: #5f5f5f;
+  --p-inv-accent: #0f0f0f; --p-inv-accent-ink: #ffffff; --p-inv-action: #0f0f0f; --p-inv-action-ink: #ffffff;
+  --font-display: "IBM Plex Sans", "IBM Plex Sans KR", system-ui, sans-serif;
+  --font-text: "IBM Plex Sans", "IBM Plex Sans KR", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.025em;
+  --display-tracking-xl: -0.035em;
+  --ly-scale: 0.98;
+}
+</style>
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/window/fragment.css">
+<link rel="stylesheet" href="assets/ui/chat/fragment.css">
+<link rel="stylesheet" href="assets/ui/checklist/fragment.css">
+<link rel="stylesheet" href="assets/ui/toggles/fragment.css">
+<link rel="stylesheet" href="assets/ui/notify/fragment.css">
+<link rel="stylesheet" href="assets/ui/stat/fragment.css">
+<link rel="stylesheet" href="assets/ui/terminal-run/fragment.css">
+<link rel="stylesheet" href="assets/diagrams/diagram.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/liquid-type/moment.js">
+<style>
+  /* hero art: the week calendar window (page CSS inside the visual) */
+  .wk { background: #fff; color: #16181a; border-radius: 12px; overflow: hidden; font: 400 13px/1.35 var(--font-text);
+        box-shadow: 0 0 0 1px rgb(0 0 0 / .06), 0 30px 70px -30px rgb(0 0 0 / .45); }
+  .wk__bar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-bottom: 1px solid rgb(0 0 0 / .07); color: #5d6268; }
+  .wk__dots { display: flex; gap: 6px; } .wk__dots i { width: 10px; height: 10px; border-radius: 50%; background: #dcdfe2; }
+  .wk__main { padding: 14px var(--ly-cut-room) 16px 16px; display: grid; gap: 10px; }
+  .wk__head { display: flex; align-items: center; justify-content: space-between; }
+  .wk__head b { font-weight: 500; font-size: 15px; }
+  .wk__chip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 99px; background: rgb(0 0 0 / .05); font-weight: 500; }
+  .wk__grid { display: grid; grid-template-columns: 34px repeat(5, minmax(0, 1fr)); grid-template-rows: 30px repeat(16, 22px); column-gap: 4px; }
+  .wk__day { grid-row: 1; text-align: center; color: #5d6268; font-weight: 500; }
+  .wk__day.is-due { color: #16181a; }
+  .wk__hr { grid-column: 1; color: #8a8f94; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .wk__ev { border-radius: 6px; padding: 3px 6px; font-size: 12px; line-height: 1.3; overflow: hidden; background: #eef0f2; color: #3d4247; border-left: 2px solid #c3c8cd; }
+  .wk__ev b { display: block; font-weight: 500; color: #16181a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wk__ev--prep { background: #f1f6e6; border-left-color: #8aa64a; }
+  .wk__ev--on { background: #dafa9c; border-left-color: #0f0f0f; }
+  .hero__art > .ly-piece--note { left: var(--s-6); bottom: var(--s-6); width: 300px; z-index: 2; }
+  .note { background: #fff; color: #16181a; border-radius: 12px; padding: 14px 16px; font: 400 13px/1.4 var(--font-text);
+          box-shadow: 0 0 0 1px rgb(0 0 0 / .06), 0 18px 40px -18px rgb(0 0 0 / .45); }
+  .note__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+  .note__row h3 { margin: 0; font: 500 14px/1.3 var(--font-text); }
+  .note__chip { height: 22px; padding: 0 8px; border-radius: 99px; background: #eef0f2; font-weight: 500; display: inline-flex; align-items: center; }
+  .note__line { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid rgb(0 0 0 / .06); color: #3d4247; }
+  .note__line i { width: 18px; height: 18px; border-radius: 50%; flex: none; display: grid; place-items: center; background: #f1f6e6; color: #3e5a12; font-style: normal; font-weight: 500; }
+  .note__line b { font-weight: 500; color: #16181a; }
+  .hero__proof { font-size: var(--t-small); color: var(--muted); margin-top: var(--s-5); }
+  @media (max-width: 1023px) { .hero__art > .ly-piece--note { left: var(--s-4); bottom: var(--s-4); width: 270px; } }
+  @media (max-width: 639px) { .wk__grid { grid-template-columns: 30px repeat(3, minmax(0, 1fr)); } .wk__grid .wk--wide { display: none; } }
+
+  /* app-frame (sections-library.md, the whole recipe) */
+  .app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+  .app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  .app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+  .app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+  .app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+  @media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+  @media (max-width: 1023px) {
+    .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .app > .app__pane--list { max-height: 252px; }
+    .app > .app__pane--list::after { display: none; }
+    .app .ui-win__side { display: none; }
+    .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+    .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+  }
+  @media (max-width: 639px) {
+    .app.ui { grid-template-rows: minmax(0, 1fr); }
+    .app > .app__pane--list { display: none; }
+    .app > .app__pane + .app__pane { border-top: 0; }
+  }
+
+  /* Korean breaks between words, never inside one */
+  html:lang(ko) body { word-break: keep-all; overflow-wrap: break-word; }
+  #features .panel { --p-h: 300px; }
+  @media (max-width: 639px) { #features .panel { --p-h: 180px; } #features .stage { --fade-h: 40px; } }
+  #install .panel { --p-h: 336px; }
+  #statement .mo-lt__type { max-width: 16ch; font-size: clamp(48px, 7vw, 108px); }
+  .statement__dg { height: 260px; margin-top: var(--s-6); }
+  .hero .btn--secondary { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .4); }
+  .hero__art .loop-pause:focus-visible { outline: 2px solid #0f0f0f; outline-offset: 2px; }
+  @media (min-width: 1280px) { #evidence .frame--split { --ratio: 95%; } #install .panel { --p-h: 400px; } }
+  @media (max-width: 639px) { #evidence .frame--split { margin-top: var(--s-7); } }
+  @media (min-width: 1024px) and (max-width: 1279px) { #evidence .frame--split { --ratio: 115%; } }
+  @media (max-width: 639px) { .statement__dg { height: 440px; } }
+  @media (max-width: 639px) { #install .panel { --p-h: 300px; } #install .ui-term__ln { font-size: 11px; } }
+  @media (min-width: 640px) and (max-width: 1279px) { #install { --h: 2 } }
+</style>
+</head>
+<body>
+<!-- type: software
+     deal: hero collage, nav nav-cards -> nav-centre (no photographs for picture cards; software has no nav-split), close close-type,
+           footer footer-statement, rhythm dark-band, buttons tonal, mark arc, ground sky,
+           palette soot-pale-lime, pairing plex (+ IBM Plex Sans KR for Hangul), effect grain-gradient (hero art),
+           card grounds painterly-landscape (features)
+     moments: liquid-type in #statement (the one statement: AI proposes, the server places) -->
+<header class="nav nav--centre">
+  <a class="skip-link" href="#top">본문으로 건너뛰기</a>
+  <div class="wrap nav__bar">
+    <a class="nav__logo" href="#top"><span class="mark" data-mark="arc" aria-hidden="true"></span>일정 관리</a>
+    <nav class="nav__links" aria-label="주 메뉴">
+      <div class="nav__item">
+        <a class="nav__link" href="#features">기능 <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">묻기</p>
+              <a href="#assistant">자료 질문<span>출처를 단 답변</span></a>
+              <a href="#evidence">평가 결과<span>질문 13개 중 11개 정답</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">계획</p>
+              <a href="#features">준비 계획<span>작업 분할과 시간 배치</span></a>
+              <a href="#statement">배치 방식<span>서버가 겹침을 검사</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#evidence">근거</a></div>
+      <div class="nav__item"><a class="nav__link" href="#install">설치</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="#install">로컬에서 실행하기</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="메뉴">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--collage" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <h1 id="hero-h">마감 있는 목표를 위한 AI 일정 관리</h1>
+        <p class="hero__lead">안내문과 메모를 목표에 붙여 두면 AI가 출처를 달아 답하고 준비 작업을 나눕니다. 작업 시간은 서버가 기존 약속을 피해 주간 캘린더에 넣습니다.</p>
+        <div class="btn-row">
+          <a class="btn btn--primary" href="#install">로컬에서 실행하기<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+          <a class="btn btn--secondary" href="#evidence">평가 결과 보기</a>
+        </div>
+        <p class="hero__proof">평가 질문 13개 중 11개 정답, 답변 시간 중간값 1.3초</p>
+      </div>
+      <div class="hero__art span-6 start-7" data-fx="grain-gradient" data-fx-seed="7" role="img" aria-label="12월 14일부터 18일까지의 주간 캘린더. 기존 약속 사이에 알고리즘 발표 준비 구간 네 개가 들어가 있고, 계획 초안 카드가 겹침 없이 배치했다고 알립니다.">
+        <div class="ly-piece ly-piece--main wk" aria-hidden="true">
+          <div class="wk__bar"><span class="wk__dots"><i></i><i></i><i></i></span><span>일정 관리 · 주간 캘린더</span></div>
+          <div class="wk__main">
+            <div class="wk__head"><b>12월 14일 – 18일</b><span class="wk__chip">초안 검토 중</span></div>
+            <div class="wk__grid">
+              <span class="wk__day" style="grid-column:2">월 14</span>
+              <span class="wk__day" style="grid-column:3">화 15</span>
+              <span class="wk__day" style="grid-column:4">수 16</span>
+              <span class="wk__day wk--wide" style="grid-column:5">목 17</span>
+              <span class="wk__day is-due wk--wide" style="grid-column:6">금 18</span>
+              <span class="wk__hr" style="grid-row:2">10</span>
+              <span class="wk__hr" style="grid-row:6">12</span>
+              <span class="wk__hr" style="grid-row:10">14</span>
+              <span class="wk__hr" style="grid-row:14">16</span>
+              <div class="wk__ev" style="grid-column:2;grid-row:2 / span 2"><b>스프린트 회의</b>10:00</div>
+              <div class="wk__ev wk__ev--prep" style="grid-column:2;grid-row:10 / span 4"><b>실측 사례 정리</b>14:00</div>
+              <div class="wk__ev" style="grid-column:3;grid-row:10 / span 3"><b>백로그 정제</b>14:00</div>
+              <div class="wk__ev wk__ev--on" style="grid-column:3;grid-row:5 / span 4"><b>비교표 작성</b>11:30</div>
+              <div class="wk__ev" style="grid-column:4;grid-row:2 / span 2"><b>코드 리뷰</b>10:00</div>
+              <div class="wk__ev wk__ev--prep" style="grid-column:4;grid-row:11 / span 4"><b>슬라이드 작성</b>14:30</div>
+              <div class="wk__ev wk--wide" style="grid-column:5;grid-row:3 / span 3"><b>장애 회고</b>10:30</div>
+              <div class="wk__ev wk__ev--prep wk--wide" style="grid-column:5;grid-row:12 / span 2"><b>10분 리허설</b>15:00</div>
+              <div class="wk__ev wk__ev--prep wk--wide" style="grid-column:6;grid-row:6 / span 2"><b>PDF 제출</b>12:00</div>
+              <div class="wk__ev wk--wide" style="grid-column:6;grid-row:10 / span 4"><b>발표 세션</b>14:00</div>
+            </div>
+          </div>
+        </div>
+        <div class="ly-piece ly-piece--note note" aria-hidden="true" data-ly-steps="700">
+          <div class="note__row"><h3>계획 초안 · 알고리즘 발표</h3><span class="note__chip" data-step data-step-at="4">확정 전</span></div>
+          <div class="note__line" data-step><i>1</i><span>작업 <b>5개</b>로 나눴습니다</span></div>
+          <div class="note__line" data-step><i>2</i><span>구간 <b>5개</b>, 기존 약속과 겹침 없음</span></div>
+          <div class="note__line" data-step><i>3</i><span>마감 <b>12월 18일 13:00</b> 전에 끝</span></div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="assistant" aria-labelledby="assistant-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <h2 id="assistant-h" class="span-5">목표마다 자료를 붙이고 바로 묻습니다</h2>
+        <div class="span-6 start-7 stack-4">
+          <p>붙인 안내문과 메모는 1,000자 조각으로 색인됩니다. 질문하면 관련 조각을 5개까지 찾아 답하고, 답변 아래에 출처를 남깁니다.</p>
+          <a class="link" href="#evidence">검색 정확도 보기</a>
+        </div>
+      </div>
+      <div class="ui app fill" role="img" aria-label="목표 목록과, 알고리즘 발표 안내문을 근거로 제출 마감을 답하는 AI 대화" data-ui-pause-host>
+        <div class="app__pane app__pane--list">
+          <div class="ui ui-panel ui-win" data-ui="window" data-open="색인 대기" data-work="색인 중" data-done="검색 가능">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb">일정 관리 <i>/</i> <b>목표</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">검색</span><span class="ui-kbd">/</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg>목표<em>32</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>캘린더</span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 9h3l1 1.5h3l1-1.5h3"/><path d="M2.5 9 4 3.5h8L13.5 9v3.5h-11z"/></svg>활동 시간</span>
+                <span class="ui-win__label">태그</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>아카데미</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>백엔드</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>목표</span><span>자료</span><span>상태</span><span>마감</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">알</span><span class="ui-win__who">알고리즘 발표 준비</span><span class="ui-win__sub">안내문 1개 · 메모 3개</span><span class="ui-win__st is-done" data-st>검색 가능</span><span class="ui-win__age">12/18</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">주</span><span class="ui-win__who">주문 조회 API 응답 속도 개선</span><span class="ui-win__sub">벤치마크 노트 · 메모 2개</span><span class="ui-win__st" data-st>색인 대기</span><span class="ui-win__age">12/22</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">분</span><span class="ui-win__who">분산 시스템 스터디 4장 발제</span><span class="ui-win__sub">읽기 계획 · 메모 2개</span><span class="ui-win__st" data-st>색인 대기</span><span class="ui-win__age">12/25</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">웹</span><span class="ui-win__who">웹훅 재시도 큐 백오프 구현</span><span class="ui-win__sub">메모 1개</span><span class="ui-win__st is-done" data-st>검색 가능</span><span class="ui-win__age">12/16</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">전</span><span class="ui-win__who">전세 보증보험 갱신 서류 준비</span><span class="ui-win__sub">메모 1개</span><span class="ui-win__st is-done" data-st>검색 가능</span><span class="ui-win__age">12/17</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">어</span><span class="ui-win__who">어머니 생신 식당 예약</span><span class="ui-win__sub">메모 1개</span><span class="ui-win__st is-done" data-st>검색 가능</span><span class="ui-win__age">12/19</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">연</span><span class="ui-win__who">연금저축·IRP 납입 한도 점검</span><span class="ui-win__sub">메모 1개</span><span class="ui-win__st is-done" data-st>검색 가능</span><span class="ui-win__age">12/23</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">관</span><span class="ui-win__who">환불 승인 API 권한 검증</span><span class="ui-win__sub">메모 1개</span><span class="ui-win__st is-done" data-st>검색 가능</span><span class="ui-win__age">12/24</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">결</span><span class="ui-win__who">결제 로그 파티셔닝 사전 검증</span><span class="ui-win__sub">체크리스트 · 메모 1개</span><span class="ui-win__st" data-st>색인 대기</span><span class="ui-win__age">1/7</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">배</span><span class="ui-win__who">배치 워커 메모리 누수 분석</span><span class="ui-win__sub">메모 1개</span><span class="ui-win__st is-done" data-st>검색 가능</span><span class="ui-win__age">1/5</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open" data-ui-loop>
+          <div class="ui ui-panel ui-chat" data-ui="chat">
+            <div class="ui-head">
+              <span class="ui-agent" aria-hidden="true"></span>
+              <div class="ui-title">AI 도우미</div>
+              <span class="ui-chat__online">알고리즘 발표 준비</span>
+              <span class="ui-spacer"></span>
+            </div>
+            <div class="ui-chat__body">
+              <div class="ui-chat__day">12월 15일 21:10</div>
+              <div class="ui-msg ui-msg--me" data-chat-q>
+                <span class="ui-msg__text">최종 발표 자료는 언제까지, 어떤 형식으로 내야 해?</span>
+              </div>
+              <div class="ui-msg ui-msg--bot" data-chat-a>
+                <span class="ui-agent ui-msg__av" aria-hidden="true"></span>
+                <span class="ui-msg__col">
+                  <span class="ui-chat__answer">12월 18일(금) <b>13:00까지</b> 과정 포털 과제함에 PDF로 올려야 합니다. 마감 뒤에는 슬라이드를 바꿀 수 없고, 늦으면 발표 점수에서 10% 감점됩니다.</span>
+                  <span class="ui-chat__srcs">
+                    <span class="ui-chat__src"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>알고리즘 발표 안내문 · 1절</span>
+                    <span class="ui-chat__src"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>메모 2</span>
+                  </span>
+                </span>
+              </div>
+              <div class="ui-msg ui-msg--me">
+                <span class="ui-msg__text">파일명 규칙도 있었지?</span>
+              </div>
+              <div class="ui-msg ui-msg--bot">
+                <span class="ui-agent ui-msg__av" aria-hidden="true"></span>
+                <span class="ui-msg__col"><span class="ui-chat__answer">네. 14기_알고리즘발표_이름_주제요약.pdf 형식입니다.</span></span>
+              </div>
+            </div>
+            <div class="ui-chat__input">
+              <span class="ui-chat__ph">질문 입력</span>
+              <span class="ui-chat__send" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section g2" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="features-h">준비 계획을 초안으로 받습니다. <span class="muted">확정하기 전까지 캘린더는 그대로입니다.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-6">
+            <h3>준비 작업을 순서대로 나눕니다</h3>
+            <p>안내문의 조건을 읽고 마감 전에 끝낼 작업과 그 순서를 제안합니다.</p>
+            <div class="panel" data-fx="painterly-landscape" data-fx-seed="21" data-fx-palette='{"bg":"#a3b0b6","accent":"#c49a6c"}' data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62,"drift":0}'>
+              <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:340px;--ax:max(24px, 50% - 170px);--ay:40px;--ay-sm:16px" data-ui-loop>
+                <div class="ui ui-panel ui-checks" data-ui="checklist">
+                  <div class="ui-checks__head">
+                    <div class="ui-title">알고리즘 발표 준비</div>
+                    <span class="ui-spacer"></span>
+                    <div class="ui-meta" data-checks-count>2 / 5 완료</div>
+                  </div>
+                  <div class="ui-checks__bar"><i data-checks-bar style="--k:0.4"></i></div>
+                  <ul class="ui-checks__list">
+                    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">실측 비교 사례 2건 정리</span></li>
+                    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">병목 조건 비교표 작성</span></li>
+                    <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">슬라이드 8~12장 작성</span></li>
+                    <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">10분 리허설</span></li>
+                    <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">PDF 제출, 13:00 전</span></li>
+                  </ul>
+                </div>
+              </div></div>
+            </div>
+          </article>
+          <article class="card card--row card--open span-6">
+            <h3>활동 시간 안에만 배치합니다</h3>
+            <p>요일별로 쓸 수 있는 시간을 정해 두면 그 밖에는 구간을 넣지 않습니다.</p>
+            <div class="panel" data-fx="painterly-landscape" data-fx-seed="34" data-fx-palette='{"bg":"#c6d3df","surface":"#d6e0e9","ink":"#25303a","accent":"#3f6a92"}' data-fx-params='{"drift":0}'>
+              <div class="stage stage--fade-b"><div class="at-right to-edge" style="--ax:32px;--ay:56px;--ay-sm:16px">
+                <div class="ui ui-panel ui-toggles" data-ui="toggles">
+                  <div class="ui-head">
+                    <div class="ui-title">기본 활동 시간</div>
+                    <span class="ui-spacer"></span>
+                    <div class="ui-meta" data-tg-count>4 / 5 사용</div>
+                  </div>
+                  <ul class="ui-toggles__list">
+                    <li class="ui-tg">
+                      <span class="ui-tg__text"><span class="ui-tg__label">평일 저녁</span><span class="ui-tg__sub">19:00 – 23:00</span></span>
+                      <button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="평일 저녁"><i></i></button>
+                    </li>
+                    <li class="ui-tg">
+                      <span class="ui-tg__text"><span class="ui-tg__label">평일 점심 뒤</span><span class="ui-tg__sub">13:00 – 15:00</span></span>
+                      <button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="평일 점심 뒤"><i></i></button>
+                    </li>
+                    <li class="ui-tg">
+                      <span class="ui-tg__text"><span class="ui-tg__label">토요일 오전</span><span class="ui-tg__sub">09:00 – 12:00</span></span>
+                      <button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="토요일 오전"><i></i></button>
+                    </li>
+                    <li class="ui-tg">
+                      <span class="ui-tg__text"><span class="ui-tg__label">일요일</span><span class="ui-tg__sub">쉬는 날</span></span>
+                      <button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="일요일"><i></i></button>
+                    </li>
+                    <li class="ui-tg">
+                      <span class="ui-tg__text"><span class="ui-tg__label">토요일 오후</span><span class="ui-tg__sub">14:00 – 18:00</span></span>
+                      <button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="토요일 오후"><i></i></button>
+                    </li>
+                  </ul>
+                </div>
+              </div></div>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6">
+          <h3>직접 고친 뒤 확정합니다</h3>
+          <p>구간 시각을 옮기거나 지우고, 확정을 누른 뒤에야 캘린더에 들어갑니다.</p>
+          <div class="panel" data-fx="painterly-landscape" data-fx-seed="55" data-fx-palette='{"bg":"#d9ccb7","surface":"#e9e0d2","ink":"#2a2622","accent":"#a8794a"}' data-fx-params='{"drift":0}'>
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:32px;--ay:32px;--ay-sm:16px">
+              <div class="ui ui-notify" data-ui="notify">
+                <ul class="ui-notify__list" data-notify-list>
+                  <li class="ui-note"><span class="ui-agent ui-note__av" aria-hidden="true"></span><span class="ui-note__text"><span class="ui-note__title">계획을 확정했습니다<time>방금</time></span><span class="ui-note__body">구간 5개를 캘린더에 넣었습니다</span></span></li>
+                  <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">구간 시각을 바꿨습니다<time>2분</time></span><span class="ui-note__body">슬라이드 작성, 수 14:30 – 16:30</span></span></li>
+                  <li class="ui-note"><span class="ui-agent ui-note__av" aria-hidden="true"></span><span class="ui-note__text"><span class="ui-note__title">계획 초안이 왔습니다<time>5분</time></span><span class="ui-note__body">작업 5개, 구간 5개</span></span></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-6">
+          <h3>내 PC의 데이터베이스에 저장합니다</h3>
+          <p>목표, 메모, 임베딩은 Docker로 띄운 PostgreSQL에 남고, 밖으로는 OpenAI 호출만 나갑니다.</p>
+          <div class="panel" data-fx="painterly-landscape" data-fx-seed="89" data-fx-palette='{"bg":"#cdd6c6","surface":"#dce3d6","ink":"#262d24","accent":"#6c8e63"}' data-fx-params='{"drift":0}'>
+            <div class="dg" data-diagram><script type="application/json">{"layout":"hub","alt":"일정 관리 앱이 PostgreSQL, Docker, React, Flask, Python, OpenAI와 연결됩니다.","center":{"label":"일정 관리","icon":"ui:calendar"},"spokes":[{"label":"PostgreSQL","icon":"logos:postgresql"},{"label":"Docker","icon":"logos:docker-icon"},{"label":"React","icon":"logos:react"},{"label":"Flask","icon":"logos:flask"},{"label":"Python","icon":"logos:python"},{"label":"OpenAI","icon":"logos:openai-icon"}]}</script></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="statement" aria-labelledby="statement-h">
+    <div class="wrap">
+      <div data-moment="liquid-type" class="section-head" style="max-width:none">
+        <h2 id="statement-h" class="mo-lt__type">AI는 제안하고 서버가 배치합니다</h2>
+        <p class="t-lead measure">AI가 나눈 작업에 시각을 붙이는 일은 서버가 맡습니다. 활동 시간 밖이나 기존 약속과 겹치는 구간은 초안에 들어가지 않고, 끝내지 못한 작업은 남은 기간에 다시 배치합니다.</p>
+      </div>
+      <div class="dg statement__dg" data-diagram><script type="application/json">{"layout":"lanes","curve":"curve","alt":"AI가 나눈 작업 5개를 서버가 활동 시간, 기존 약속, 선행 작업을 확인해 마감 전 구간 5개로 배치합니다.","input":{"label":"작업","icon":"ui:list-checks","meta":"5개"},"core":{"label":"서버","icon":"ui:server"},"lanes":[{"label":"활동 시간","icon":"ui:clock","done":true},{"label":"약속 회피","icon":"ui:calendar","done":true},{"label":"선후 순서","icon":"ui:git-branch","done":true}],"output":{"label":"구간 5개","icon":"ui:calendar-check","done":true}}</script></div>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="evidence" aria-labelledby="evidence-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-5">
+          <h2 id="evidence-h">평가 질문 13개 중 11개를 맞혔습니다</h2>
+          <p class="t-lead">실험용 문서 10개와 예제 자료 52개를 섞어 두고 같은 질문을 던졌습니다. 자료 검색을 붙이면 사실 재현율이 81.0%, 떼면 0%였습니다.</p>
+          <p>꾸며낸 사실이 들어간 답변은 0개였습니다.</p>
+          <p>놓친 2개는 근거 점수가 0.279와 0.296으로, 기준 0.30에 못 미쳐 검색에서 빠졌습니다.</p>
+        </div>
+        <div class="frame frame--split span-6 start-7">
+          <div class="stage stage--fade-b"><div class="at-rise to-edge" style="--w:420px;--ax:max(24px, 50% - 210px);--ay:56px">
+            <div class="ui ui-panel ui-stat" data-ui="stat" data-from="0" data-to="81" data-suffix="%" data-values="100,100,100,100,100,100,100,0,0,100,100,100,100" data-prev="0,0,0,0,0,0,0,0,0,0,0,0,0" data-ui-opts='{"fill":true}'>
+              <div class="ui-stat__head">
+                <div class="ui-stat__top">
+                  <span class="ui-stat__label">사실 재현율, 자료 검색 사용</span>
+                  <span class="ui-stat__range">평가 질문 13개</span>
+                </div>
+                <div class="ui-stat__line">
+                  <span class="ui-stat__num" data-stat-num>81%</span>
+                  <span class="ui-chip ui-chip--plain ui-stat__delta"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 9.5v-7M3 5.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>81%p</span>
+                  <span class="ui-stat__sub">검색 없이 0%</span>
+                </div>
+              </div>
+              <div class="ui-stat__chart">
+                <svg class="ui-stat__svg" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
+                  <path class="ui-stat__grid" d="M0 30.5H400M0 60.5H400M0 90.5H400"/>
+                  <path class="ui-stat__cover" fill-rule="evenodd" d=""/>
+                  <g class="ui-stat__bars"></g>
+                </svg>
+                <div class="ui-stat__axis" aria-hidden="true"><span>질문 1</span><span>질문 7</span><span>질문 13</span></div>
+              </div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="install" style="--hm: 2" aria-labelledby="install-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="install-h">3단계로 내 PC에서 실행합니다</h2>
+      </div>
+      <div class="grid">
+        <article class="card card--row span-4">
+          <span class="step-num">1</span>
+          <h3>패키지를 설치합니다</h3>
+          <p>Python 3.11과 Node.js 20.19 이상, Docker가 필요합니다.</p>
+          <div class="panel panel--flush">
+            <div class="stage"><div class="at-rise fit" style="--fit-max:440px;--ax:32px;--ay:32px;--ay-sm:16px;--m-cycle:3.2s" data-ui-loop>
+              <div class="ui ui-panel ui-term" data-ui="terminal-run">
+                <div class="ui-term__head">
+                  <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="ui-term__title">ai-webpage</span>
+                  <span class="ui-meta">bash</span>
+                  <span class="ui-spacer"></span>
+                </div>
+                <div class="ui-term__screen" data-term-screen>
+                  <div class="ui-term__track" data-term-track>
+                    <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">backend</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>pip install -r requirements.txt</span></div>
+                    <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>3 / 3 패키지</span></div>
+                    <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">Flask</span><span class="ui-term__n">3.1.3</span></div>
+                    <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">psycopg</span><span class="ui-term__n">3.3.10</span></div>
+                    <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">openai</span><span class="ui-term__n">3.68.0</span></div>
+                    <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>설치 완료</b></div>
+                    <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">backend</span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
+                  </div>
+                </div>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row span-4">
+          <span class="step-num">2</span>
+          <h3>데이터베이스를 만듭니다</h3>
+          <p>.env에 16진수 비밀번호와 API 키를 넣고 예제 데이터를 적재합니다.</p>
+          <div class="panel panel--flush">
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:340px;--ax:max(24px, 50% - 170px);--ay:40px;--ay-sm:16px">
+              <div class="ui ui-panel ui-checks" data-ui="checklist">
+                <div class="ui-checks__head">
+                  <div class="ui-title">처음 한 번</div>
+                  <span class="ui-spacer"></span>
+                  <div class="ui-meta" data-checks-count>4 / 4 완료</div>
+                </div>
+                <div class="ui-checks__bar"><i data-checks-bar style="--k:1"></i></div>
+                <ul class="ui-checks__list">
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">docker compose up</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">backend.migrate</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">backend.seed, 목표 32개</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">seed --attachments, 파일 4개</span></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row span-4">
+          <span class="step-num">3</span>
+          <h3>run.py로 한 번에 켭니다</h3>
+          <p>DB, API, 화면이 함께 뜨고 Ctrl+C로 함께 꺼집니다.</p>
+          <div class="panel panel--flush">
+            <div class="stage stage--fade-b"><div class="at-corner" style="--ax:24px;--ay:24px">
+              <div class="ui ui-notify" data-ui="notify">
+                <ul class="ui-notify__list" data-notify-list>
+                  <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">준비됨<time>run</time></span><span class="ui-note__body">화면 localhost:5173</span></span></li>
+                  <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Flask API<time>run</time></span><span class="ui-note__body">127.0.0.1:5000, 색인 워커 포함</span></span></li>
+                  <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">PostgreSQL 17<time>run</time></span><span class="ui-note__body">Docker Compose, pgvector</span></span></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">다음 마감까지의 계획을 오늘 세웁니다</h2>
+        <p>설치부터 첫 화면까지 명령 세 줄이면 됩니다.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="#install">로컬에서 실행하기<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-6 stack-4">
+          <a class="nav__logo" href="#top"><span class="mark" data-mark="arc" aria-hidden="true"></span>일정 관리</a>
+          <p class="footer__lede">마감 있는 목표를 위한 개인용 AI 캘린더</p>
+        </div>
+        <div class="span-2 footer__col"><h3>기능</h3><ul><li><a href="#assistant">자료 질문</a></li><li><a href="#features">준비 계획</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>근거</h3><ul><li><a href="#evidence">평가 결과</a></li><li><a href="#statement">배치 방식</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>설치</h3><ul><li><a href="#install">실행 3단계</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 일정 관리</span>
+        <div class="socials"></div>
+        <span>제품 이름과 로고는 각 소유자의 상표입니다</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script type="module" src="assets/diagrams/mount.js"></script>
+</body>
+</html>
