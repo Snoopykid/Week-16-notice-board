@@ -15,6 +15,15 @@ def invalid(**fields):
     return ApiError(422, "VALIDATION_ERROR", "입력값을 확인해 주세요.", fields=fields)
 
 
+def uuid_value(value):
+    if isinstance(value, str):
+        try:
+            return UUID(value)
+        except ValueError:
+            pass
+    raise ValueError("올바른 UUID가 필요합니다.")
+
+
 def check_fields(data, validators, required=()):
     if not isinstance(data, dict):
         raise invalid(body="JSON 객체가 필요합니다.")

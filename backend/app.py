@@ -12,7 +12,7 @@ from backend.rag_search import goal_uuid
 from backend.validation import (
     AVAILABILITY_FIELDS, EVENT_FIELDS, GOAL_FIELDS, NOTE_BODY, ApiError,
     appointment_kind, check_fields, event_query, pagination, positive_version,
-    invalid, require_confirmation, require_version, string,
+    invalid, require_confirmation, require_version, string, uuid_value,
 )
 
 
@@ -228,6 +228,8 @@ def list_messages(conversation_id):
             WHERE m.conversation_id = %s ORDER BY m.created_at, m.id LIMIT %s OFFSET %s
         """, (conversation_id, limit, offset)).fetchall()
     for item in items:
+        if item["role"] == "assistant":
+            item["content"] = agent.redact_content_ids(item["content"])
         if item["status"] != "limited":
             item.pop("status")
         for optional in ("event_draft", "proposal_id"):
@@ -412,12 +414,27 @@ def list_events():
 
 @app.post("/api/events")
 def create_event():
-    values = parse_json_body({**EVENT_FIELDS, "kind": appointment_kind}, "kind", "title", "starts_at", "ends_at")
+    values = parse_json_body({**EVENT_FIELDS, "kind": appointment_kind, "source_message_id": uuid_value},
+                             "kind", "title", "starts_at", "ends_at")
+    source_message_id = values.pop("source_message_id", None)
     with transaction(write=True) as db:
+        if source_message_id is not None:
+            message = db.execute("""
+                SELECT event_draft_saved_event_id FROM messages
+                WHERE id = %s AND role = 'assistant' AND event_draft IS NOT NULL
+            """, (source_message_id,)).fetchone()
+            if message is None:
+                raise invalid(source_message_id="약속 초안이 있는 AI 답변의 ID가 필요합니다.")
+            saved_event_id = message["event_draft_saved_event_id"]
+            if saved_event_id is not None:
+                raise ApiError(409, "INVALID_STATE", "이미 저장한 약속 초안입니다.", event_id=saved_event_id)
         schedule_store.check_event_range(values)
         event_id = uuid4()
         conflicts = schedule_store.overlaps(db, {"id": event_id, **values})
         event = schedule_store.insert(db, "events", id=event_id, **values)
+        if source_message_id is not None:
+            db.execute("UPDATE messages SET event_draft_saved_event_id = %s WHERE id = %s",
+                       (event_id, source_message_id))
     return {"event": {**event, "goal_title": None}, "warnings": schedule_store.overlap_warnings(conflicts)}, 201
 
 

@@ -35,3 +35,13 @@ test('겹침 경고는 겹친 일정 목록, 모르는 코드는 message', () =>
   assert.match(overlap.items[0], /^자료 조사 \(준비 구간, /);
   assert.deepEqual(warningView({ code: 'NEW_CODE', message: '새 경고' }, true), { text: '새 경고', items: [] });
 });
+
+test('약속 초안 저장: 해당 메시지만 event id 갱신, 409 INVALID_STATE 해석', async () => {
+  const { withSavedDraft, alreadySavedEventId } = await import('./agentView.js');
+  const messages = [{ id: 'M1' }, { id: 'M2', event_draft_saved_event_id: null }];
+  assert.deepEqual(withSavedDraft(messages, 'M2', 'E1'), [{ id: 'M1' }, { id: 'M2', event_draft_saved_event_id: 'E1' }]);
+  assert.equal(alreadySavedEventId({ status: 409, code: 'INVALID_STATE', details: { event_id: 'E1' } }), 'E1');
+  assert.equal(alreadySavedEventId({ status: 409, code: 'VERSION_CONFLICT', details: { event_id: 'E1' } }), null);
+  assert.equal(alreadySavedEventId({ status: 409, code: 'INVALID_STATE', details: {} }), null);
+  assert.equal(alreadySavedEventId(null), null);
+});

@@ -1,11 +1,13 @@
 import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from backend import agent
+from backend import agent, schedule_store
 from backend.db import transaction
 from backend.tests import test_phase1, test_phase3
 
@@ -127,6 +129,66 @@ class PhaseFourTests(unittest.TestCase):
         self.assertEqual(warning["source_ids"], [pending["source_id"]])
         self.assertEqual(warning["unavailable_count"], 1)
 
+    def test_missing_document_prompt_and_grounded_alternative(self):
+        self.fake_embedding()
+        goal, _ = self.goal()
+        conversation = self.conversation(goal)
+        filename, body = "발표 안내문.md", "준비물은 노트북입니다."
+        with transaction(write=True) as db:
+            file = schedule_store.insert(db, "files", goal_id=goal, original_name=filename,
+                                         storage_key="phase7-notice.md", media_type="text/markdown", size_bytes=30)
+            source = schedule_store.insert(db, "knowledge_sources", goal_id=goal, file_id=file["id"],
+                                           kind="file", status="ready", indexed_revision=1)
+            chunk = db.execute("""
+                INSERT INTO chunks (id, source_id, revision, ordinal, content, embedding)
+                VALUES (gen_random_uuid(), %s, 1, 0, %s, %s::vector) RETURNING id
+            """, (source["id"], body, str(test_phase3.VECTOR))).fetchone()
+        reference = {"source_id": str(source["id"]), "chunk_id": str(chunk["id"])}
+        text = f"행사 안내문은 첨부되어 있지 않습니다. 첨부된 {filename} 기준으로 {body}"
+        question = "첨부하지 않은 행사 안내문에서 준비물을 찾아줘."
+
+        def final(**params):
+            self.assertIn("document missing from the selected goal, say that first", params["instructions"])
+            self.assertIn("answer is based on that attached document", params["instructions"])
+            tool_result = json.loads(params["items"][-1]["output"])
+            self.assertIn(filename, [match["citation"]["filename"] for match in tool_result["quoted_data"]["matches"]])
+            return answer(text, citations=[reference])
+
+        with self.script(response(Call("search_knowledge", query="행사 안내문 준비물")), final):
+            result = self.run_agent(conversation, message=question)
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(result["message"]["content"], text)
+        citation, = result["message"]["citations"]
+        self.assertEqual(citation["filename"], filename)
+
+        with transaction(write=True) as db:
+            db.execute("DELETE FROM chunks")
+        with self.script(response(Call("search_knowledge", query="행사 안내문 준비물")),
+                         answer("행사 안내문은 첨부되어 있지 않습니다.", insufficient_evidence=True)):
+            result = self.run_agent(conversation, message=question)
+        self.assertEqual(result["status"], "limited")
+        self.assertEqual(self.warning_codes(result), {"INSUFFICIENT_EVIDENCE"})
+        self.assertEqual(result["message"]["citations"], [])
+        self.assertIn("요청하신 자료나 일정에서", result["message"]["content"])
+
+    def test_answer_redacts_uuids_and_keeps_structured_citations(self):
+        self.fake_embedding()
+        goal, reference = self.goal()
+        conversation = self.conversation(goal)
+        source_id = reference["source_id"].replace("-", "").upper()
+        text = f"발표 목표 {goal}와 발표 자료({source_id})를 확인했습니다."
+        with self.script(response(Call("search_knowledge", query="발표 시간")), answer(text, citations=[reference])):
+            result = self.run_agent(conversation, message=text)
+        message = result["message"]
+        self.assertEqual(message["content"], "발표 목표 [내부 ID]와 발표 자료([내부 ID])를 확인했습니다.")
+        self.assertEqual(message["citations"][0]["source_id"], reference["source_id"])
+        self.assertEqual(message["citations"][0]["chunk_id"], reference["chunk_id"])
+        with transaction(write=True) as db:
+            db.execute("UPDATE messages SET content = %s WHERE id = %s", (text, message["id"]))
+        messages = self.send("GET", f"/conversations/{conversation}/messages")["items"]
+        self.assertEqual(messages[0]["content"], text)
+        self.assertEqual(messages[1], message)
+
     def test_get_goal_summary_ignores_pending_note_and_reports_its_status(self):
         goal, reference = self.goal()
         note = self.send("POST", f"/goals/{goal}/notes", 201, goal_version=1, body="처리 중 메모")["note"]
@@ -187,6 +249,47 @@ class PhaseFourTests(unittest.TestCase):
             result = self.run_agent(conversation)
         self.assertEqual(result["status"], "limited")
         self.assertEqual(result["message"]["content"], text)
+
+    def test_saving_an_event_draft_twice_creates_one_event_and_retains_saved_id(self):
+        conversation = self.conversation()
+        draft = {"title": "미팅", "memo": "", "starts_at": RANGE["from"],
+                 "ends_at": "2026-12-14T10:00:00+09:00"}
+        with self.script(response(Call("list_events", **RANGE)), answer(event_draft=draft),
+                         response(Call("list_events", **RANGE)), answer("일정이 없습니다.")):
+            message = self.run_agent(conversation, "event")["message"]
+            no_draft = self.run_agent(conversation)["message"]
+        path = f"/conversations/{conversation}/messages"
+        messages = self.send("GET", path)["items"]
+        self.assertIsNone(message["event_draft_saved_event_id"])
+        self.assertIsNone(messages[1]["event_draft_saved_event_id"])
+
+        for bad_id in (None, "invalid", str(uuid4()), messages[0]["id"], no_draft["id"]):
+            error = self.send("POST", "/events", 422, kind="appointment", **draft,
+                              source_message_id=bad_id)["error"]
+            self.assertIn("source_message_id", error["details"]["fields"])
+
+        values = {"kind": "appointment", **draft, "source_message_id": message["id"]}
+        self.send("POST", "/events", 422, **{**values, "ends_at": draft["starts_at"]})
+        barrier = Barrier(2)
+
+        def save(_):
+            with self.client.application.test_client() as client:
+                barrier.wait(timeout=5)
+                return client.post("/api/events", json=values)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            saved, duplicate = sorted(executor.map(save, range(2)), key=lambda result: result.status_code)
+        self.assertEqual((saved.status_code, duplicate.status_code), (201, 409))
+        event = saved.json["event"]
+        self.assertEqual(duplicate.json["error"]["code"], "INVALID_STATE")
+        self.assertEqual(duplicate.json["error"]["details"], {"event_id": event["id"]})
+        self.assertEqual(self.send("GET", path)["items"][1]["event_draft_saved_event_id"], event["id"])
+        with transaction() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM events").fetchone()["count"], 1)
+
+        self.send("DELETE", f"/events/{event['id']}", 204, version=event["version"])
+        self.assertEqual(self.send("GET", path)["items"][1]["event_draft_saved_event_id"], event["id"])
+        self.assertEqual(self.send("POST", "/events", 409, **values)["error"]["details"], {"event_id": event["id"]})
 
     def test_source_edit_after_lookup_discards_whole_answer(self):
         self.fake_embedding()
@@ -271,6 +374,31 @@ class PhaseFourTests(unittest.TestCase):
             step = db.execute("SELECT * FROM agent_steps WHERE tool_name = 'list_events'").fetchone()
         self.assertIsNone(step["arguments"])
         self.assertEqual(step["error_code"], "VALIDATION_ERROR")
+
+    def test_tool_retry_clears_only_that_tools_pending_failure(self):
+        conversation = self.conversation()
+
+        def retry(**params):
+            failure = json.loads(params["items"][-1]["output"])
+            self.assertEqual(failure["error"]["code"], "VALIDATION_ERROR")
+            self.assertIn("to:", failure["error"]["message"])
+            return response(Call("list_events", **RANGE))
+
+        bad_range = Call("list_events", **{"from": RANGE["to"], "to": RANGE["from"]})
+        for other_calls, status, warnings in (
+            ((), "succeeded", set()),
+            ((Call("search_knowledge"),), "limited", {"TOOL_FAILED"}),
+        ):
+            with self.subTest(status=status), self.script(response(*other_calls, bad_range), retry, answer("일정이 없습니다.")):
+                result = self.run_agent(conversation)
+                self.assertEqual(result["status"], status)
+                self.assertEqual(self.warning_codes(result), warnings)
+                with transaction() as db:
+                    steps = db.execute("""
+                        SELECT status FROM agent_steps WHERE run_id = %s AND tool_name = 'list_events'
+                        ORDER BY iteration
+                    """, (result["run_id"],)).fetchall()
+                self.assertEqual([step["status"] for step in steps], ["failed", "succeeded"])
 
     def test_m7_and_conversation_lists(self):
         global_id = self.conversation()

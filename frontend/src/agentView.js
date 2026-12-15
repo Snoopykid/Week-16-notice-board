@@ -53,3 +53,13 @@ export function isLimited(message) {
   if (message.status) return message.status === 'limited';
   return (message.warnings ?? []).some((warning) => LIMITED_WARNING_CODES.has(warning.code));
 }
+
+// 저장한 약속 초안(F1): 해당 assistant 메시지에 저장된 event id를 기록한다.
+export function withSavedDraft(messages, messageId, eventId) {
+  return messages.map((message) => (message.id === messageId ? { ...message, event_draft_saved_event_id: eventId } : message));
+}
+
+// 이미 저장한 초안을 다시 저장하면 409 INVALID_STATE + details.event_id. 그 id, 아니면 null.
+export function alreadySavedEventId(error) {
+  return error?.status === 409 && error.code === 'INVALID_STATE' ? error.details?.event_id ?? null : null;
+}

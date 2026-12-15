@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { formatDateTime } from './time.js';
-import { citationLabel, isLimited, warningView } from './agentView.js';
+import { alreadySavedEventId, citationLabel, isLimited, warningView, withSavedDraft } from './agentView.js';
 import ErrorMessage from './ErrorMessage.jsx';
 
 export const SUMMARY_PROMPT = '이 목표의 본문과 추가 메모, 참고할 수 있는 자료를 요약해 주세요.';
@@ -94,6 +94,7 @@ export default function AiPanel({
           event_draft: result.event_draft,
           clarification: result.clarification,
           proposal_id: result.proposal_id,
+          event_draft_saved_event_id: result.message.event_draft_saved_event_id ?? null,
         },
       ]);
       if (result.proposal_id) onProposal?.(result.proposal_id);
@@ -159,6 +160,7 @@ export default function AiPanel({
               message={message}
               isGoalScope={isGoalScope}
               onEventSaved={onEventSaved}
+              onDraftSaved={(eventId) => setMessages((prev) => withSavedDraft(prev, message.id, eventId))}
               openProposalId={openProposalId}
               onOpenProposal={onProposal}
             />
@@ -208,7 +210,7 @@ export default function AiPanel({
   );
 }
 
-function ChatMessage({ message, isGoalScope, onEventSaved, openProposalId, onOpenProposal }) {
+function ChatMessage({ message, isGoalScope, onEventSaved, onDraftSaved, openProposalId, onOpenProposal }) {
   if (message.role === 'user') {
     return (
       <li className="chat-message is-user">
@@ -237,7 +239,13 @@ function ChatMessage({ message, isGoalScope, onEventSaved, openProposalId, onOpe
         <p className="alert alert-warning">{message.clarification.question}</p>
       )}
       {message.event_draft?.starts_at && message.event_draft?.ends_at && (
-        <EventDraftCard draft={message.event_draft} onSaved={onEventSaved} />
+        <EventDraftCard
+          draft={message.event_draft}
+          messageId={message.id}
+          savedEventId={message.event_draft_saved_event_id ?? null}
+          onSaved={onEventSaved}
+          onDraftSaved={onDraftSaved}
+        />
       )}
       {message.proposal_id && (
         <div className="draft-card">
@@ -301,11 +309,13 @@ export function WarningList({ warnings, isGoalScope }) {
 }
 
 // 계약 5.2: event_draft는 저장 전 초안이다. 사용자가 누르면 4절 POST /api/events로 저장한다.
-// 서버가 Message에 event_draft를 실어 주면 다시 열어도 카드가 보인다. "저장함" 상태는 이 패널 안에서만 기억한다.
-function EventDraftCard({ draft, onSaved }) {
+// 저장 여부는 메시지의 event_draft_saved_event_id로 서버가 기억한다. source_message_id로 같은 초안의 재저장을 막는다.
+function EventDraftCard({ draft, messageId, savedEventId, onSaved, onDraftSaved }) {
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(null);
+  const [saved, setSaved] = useState(null); // 이번에 저장한 응답(경고 표시용)
+  const [alreadySaved, setAlreadySaved] = useState(false);
   const [error, setError] = useState(null);
+  const isSaved = Boolean(savedEventId || saved);
 
   async function handleSave() {
     setBusy(true);
@@ -313,12 +323,20 @@ function EventDraftCard({ draft, onSaved }) {
     try {
       const result = await api('/events', {
         method: 'POST',
-        body: { kind: 'appointment', title: draft.title, memo: draft.memo ?? '', starts_at: draft.starts_at, ends_at: draft.ends_at },
+        body: {
+          kind: 'appointment', title: draft.title, memo: draft.memo ?? '', starts_at: draft.starts_at, ends_at: draft.ends_at,
+          source_message_id: messageId,
+        },
       });
       setSaved(result);
+      onDraftSaved?.(result.event.id);
       onSaved?.();
     } catch (saveError) {
-      setError(saveError);
+      const existingId = alreadySavedEventId(saveError);
+      if (existingId) {
+        setAlreadySaved(true);
+        onDraftSaved?.(existingId);
+      } else setError(saveError);
     } finally {
       setBusy(false);
     }
@@ -326,17 +344,19 @@ function EventDraftCard({ draft, onSaved }) {
 
   return (
     <div className="draft-card">
-      <p className="draft-state" role="status">{saved ? '캘린더에 저장했습니다.' : '약속 초안 · 아직 저장되지 않음'}</p>
+      <p className="draft-state" role="status">
+        {alreadySaved ? '이미 저장한 약속입니다. 캘린더에서 확인해 주세요.'
+          : saved ? '캘린더에 저장했습니다.'
+          : isSaved ? '캘린더에 저장됨' : '약속 초안 · 아직 저장되지 않음'}
+      </p>
       <p><strong>{draft.title}</strong></p>
       <p>{formatDateTime(draft.starts_at)} – {formatDateTime(draft.ends_at)}</p>
       {draft.memo && <p className="prose">{draft.memo}</p>}
       {saved && <WarningList warnings={saved.warnings ?? []} isGoalScope={false} />}
       <ErrorMessage error={error} />
-      {!saved && (
-        <button type="button" className="btn btn-primary btn-small" onClick={handleSave} disabled={busy}>
-          {busy ? '저장하는 중…' : '약속으로 저장'}
-        </button>
-      )}
+      <button type="button" className="btn btn-primary btn-small" onClick={handleSave} disabled={busy || isSaved}>
+        {busy ? '저장하는 중…' : isSaved ? '저장됨' : '약속으로 저장'}
+      </button>
     </div>
   );
 }

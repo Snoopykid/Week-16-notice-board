@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import sys
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime
@@ -37,6 +38,10 @@ DESCRIPTIONS = {
 }
 REQUEST_SECONDS, MODEL_SECONDS, TOOL_SECONDS = 90, 30, 20
 MODEL_LIMIT, TOOL_LIMIT = 6, 8
+UUID_IN_CONTENT = re.compile(
+    r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])",
+    re.IGNORECASE,
+)
 CLASSIFICATION = schema.obj({"type": schema.enum(*TYPES)})
 CITATION_REFERENCE = schema.obj({"source_id": schema.UUID, "chunk_id": schema.nullable(schema.UUID)})
 SCHEDULE_INPUT = schema.obj({
@@ -65,8 +70,13 @@ For ask, search_knowledge for document facts and list_events for schedule, time,
 Use both when both kinds of facts are needed. A successful empty list means no events in that range.
 For summarize, call get_goal, and search_knowledge if ready files are relevant. Use only ready documents
 and explicitly say when you are summarizing excerpts. Cite source and chunk IDs returned by tools.
+If the user asks about a document missing from the selected goal, say that first. Never treat a similar
+attachment as the requested document. If an attachment supplies relevant evidence, name it and say the
+answer is based on that attached document. If there is no relevant evidence, set insufficient_evidence.
 If evidence is missing, set insufficient_evidence and explain which part could not be answered.
-Explain tool failures and preserve the part grounded in successful tools. Do not invent citations.
+Explain unresolved tool failures and preserve the part grounded in successful tools. Do not invent citations.
+In user-visible content and clarification questions, refer to goals, sources, tasks, and events by title
+or filename. Never write their internal UUIDs there. Keep IDs in structured citations and tool arguments.
 For plan and replan, call get_goal and list_events before schedule_tasks. Check the requested time
 range across all calendars. Use search_knowledge for relevant indexed files. Submit all intended
 unfinished and new tasks, in array order with matching positions. Use UUIDs for new task IDs.
@@ -81,6 +91,10 @@ the missing fields and return no draft. Never assume a time, date, or duration. 
 the entire proposed range, then return the draft and say it awaits confirmation and has not been saved.
 For other request types both event fields must be null. Never claim to write schedules or data.
 """
+
+
+def redact_content_ids(content):
+    return UUID_IN_CONTENT.sub("[내부 ID]", content)
 
 
 def timeout_error():
@@ -302,7 +316,7 @@ class Agent:
                        else {"arguments": "올바른 JSON 입력이 필요합니다."})
             message = " ".join(f"{field}: {reason}" for field, reason in reasons.items())
             result = failure("VALIDATION_ERROR", message)
-            self.tool_errors["VALIDATION_ERROR"] = "도구 이름과 입력값을 확인해 주세요."
+            self.tool_errors[name] = "도구 이름과 입력값을 확인해 주세요."
             self.step(started, "failed", **fields, error_code="VALIDATION_ERROR")
             return result
 
@@ -312,6 +326,8 @@ class Agent:
             self.duplicates += 1
             self.step(started, "blocked", **fields, error_code="DUPLICATE_TOOL_CALL")
             result = self.cache[key]
+            if not result["ok"]:
+                self.tool_errors[name] = result["error"]["message"]
             if name == "schedule_tasks":
                 self.proposal = result.get("quoted_data")
             return result
@@ -333,6 +349,7 @@ class Agent:
             raise ApiError(502, "TOOL_TRANSPORT_ERROR", "MCP 도구에 연결할 수 없습니다.") from None
         if payload["ok"]:
             data = payload["data"]
+            self.tool_errors.pop(name, None)
             self.successful_tools.add(name)
             self.step(started, "succeeded", **fields, result_summary=tool_summary(name, data))
             if name == "schedule_tasks":
@@ -347,7 +364,7 @@ class Agent:
             self.step(started, "failed", **fields, error_code=error["code"])
             if error["code"] == "DB_UNAVAILABLE":
                 raise ApiError(503, "DB_UNAVAILABLE", error["message"])
-            self.tool_errors[error["code"]] = error["message"]
+            self.tool_errors[name] = error["message"]
             result = {"ok": False, "error": error}
         self.cache[key] = result
         return result
@@ -417,7 +434,7 @@ class Agent:
                                      if request_type == "summarize"
                                      else bool(citations) or "list_events" in self.successful_tools)
                 if not required_evidence:
-                    content = "질문에 답할 수 있는 근거를 확인하지 못했습니다." if self.executions else (
+                    content = "요청하신 자료나 일정에서 답변에 필요한 근거를 확인하지 못했습니다." if self.executions else (
                         "질문에 필요한 자료나 일정 조회를 실행하지 못했습니다.")
                     citations = []
                 elif request_type == "summarize" and self.evidence.partial_summary:
@@ -427,7 +444,7 @@ class Agent:
                     add_warning(warnings, "INSUFFICIENT_EVIDENCE", "답변에 필요한 근거가 부족합니다.")
         limited = any(warning["code"] in ("TOOL_FAILED", "AGENT_LIMIT", "INSUFFICIENT_EVIDENCE")
                       for warning in warnings)
-        return {"status": "limited" if limited else "succeeded", "content": content,
+        return {"status": "limited" if limited else "succeeded", "content": redact_content_ids(content),
                 "citations": citations, "warnings": warnings, "event_draft": draft, "clarification": clarification,
                 "proposal": self.proposal if result is not None and request_type in PLAN_TYPES else None}
 
@@ -437,7 +454,7 @@ class Agent:
             try:
                 if clarification and clarification["missing_fields"]:
                     return None, {
-                        "question": string(1000, required=True)(clarification["question"]),
+                        "question": redact_content_ids(string(1000, required=True)(clarification["question"])),
                         "missing_fields": list(dict.fromkeys(clarification["missing_fields"])),
                     }
                 if result["event_draft"] is not None and clarification is None:
