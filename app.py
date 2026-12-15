@@ -2,11 +2,17 @@
 import os
 from datetime import datetime
 from contextlib import contextmanager
+from pathlib import Path
 
 import psycopg
+from dotenv import load_dotenv
 from psycopg.rows import dict_row
 from flask import Flask, jsonify, request, send_from_directory
 from flask.json.provider import DefaultJSONProvider
+from board_queries import keyword_posts, read_post
+from rag_chat import routes as rag_routes
+
+load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
 app = Flask(__name__, static_folder="static")
 class BoardJSON(DefaultJSONProvider):
@@ -56,31 +62,16 @@ def posts():
     if len(query) > 200 or len(tag) > 40:
         raise ValueError("검색어 또는 태그가 너무 깁니다.")
     with db() as conn:
-        rows = conn.execute("""
-          SELECT p.id,p.title,p.author,p.created_at,
-            (SELECT source_date::text FROM imported_posts WHERE post_id=p.id) AS source_date,
-            COALESCE(array_agg(DISTINCT t.name) FILTER (WHERE t.name IS NOT NULL), '{}') AS tags
-          FROM posts p LEFT JOIN post_tags pt ON pt.post_id=p.id
-          LEFT JOIN tags t ON t.id=pt.tag_id
-          WHERE (%s='' OR position(lower(%s) in lower(p.title || ' ' || p.body || ' ' || p.author)) > 0)
-            AND (%s='' OR EXISTS (SELECT 1 FROM post_tags x JOIN tags y ON y.id=x.tag_id
-                                  WHERE x.post_id=p.id AND lower(y.name)=lower(%s)))
-          GROUP BY p.id ORDER BY p.created_at DESC,p.id DESC LIMIT 21 OFFSET %s
-        """, (query, query, tag, tag, (page-1)*20)).fetchall()
+        rows = keyword_posts(conn, query, tag, 21, (page-1)*20)
         tags = conn.execute("SELECT name FROM tags ORDER BY name").fetchall()
     return jsonify(items=rows[:20], has_more=len(rows)>20, tags=[x["name"] for x in tags])
 
 @app.get("/api/posts/<int:post_id>")
 def post_detail(post_id):
     with db() as conn:
-        post = conn.execute("SELECT id,title,body,author,created_at FROM posts WHERE id=%s", (post_id,)).fetchone()
-        if not post:
-            return jsonify(error="게시글을 찾을 수 없습니다."), 404
-        post["tags"] = [x["name"] for x in conn.execute("SELECT t.name FROM tags t JOIN post_tags pt ON pt.tag_id=t.id WHERE pt.post_id=%s ORDER BY t.name", (post_id,)).fetchall()]
-        post["comments"] = conn.execute("SELECT id,author,body,created_at FROM comments WHERE post_id=%s ORDER BY created_at,id", (post_id,)).fetchall()
-        source = conn.execute("SELECT forum_url,body_source_url,source_date::text FROM imported_posts WHERE post_id=%s", (post_id,)).fetchone()
-        if source:
-            post.update(source, source_comments_status="not_collected")
+        post = read_post(conn, post_id)
+    if not post:
+        return jsonify(error="게시글을 찾을 수 없습니다."), 404
     return jsonify(post)
 
 @app.post("/api/posts")
@@ -107,6 +98,8 @@ def create_comment(post_id):
             return jsonify(error="게시글을 찾을 수 없습니다."), 404
         comment = conn.execute("INSERT INTO comments(post_id,author,body) VALUES (%s,%s,%s) RETURNING id,author,body,created_at", (post_id,author,body)).fetchone()
     return jsonify(comment), 201
+
+app.register_blueprint(rag_routes(db, payload, required))
 
 if __name__ == "__main__":
     app.run(port=5000)

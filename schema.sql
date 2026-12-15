@@ -22,3 +22,42 @@ CREATE TABLE IF NOT EXISTS imported_posts (
   body_source_url TEXT,
   source_date DATE NOT NULL
 );
+
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE TABLE IF NOT EXISTS rag_chunks (
+  post_id BIGINT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  chunk_index INTEGER NOT NULL CHECK (chunk_index >= 0),
+  comment_id BIGINT REFERENCES comments(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  embedding_model TEXT NOT NULL,
+  embedding vector(768) NOT NULL,
+  PRIMARY KEY(post_id, chunk_index)
+);
+
+CREATE TABLE IF NOT EXISTS rag_d_chunks (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  post_id BIGINT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  embedding vector(768) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rag_chats (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  title TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS rag_openai_chunks (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  post_id BIGINT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  config TEXT NOT NULL,
+  content TEXT NOT NULL,
+  embedding vector NOT NULL
+);
+CREATE INDEX IF NOT EXISTS rag_openai_config_post_idx ON rag_openai_chunks(config,post_id);
+CREATE TABLE IF NOT EXISTS rag_turns (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  chat_id BIGINT NOT NULL REFERENCES rag_chats(id) ON DELETE CASCADE,
+  question TEXT NOT NULL,
+  result JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rag_turns_chat_idx ON rag_turns(chat_id, id);

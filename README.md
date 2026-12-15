@@ -1,6 +1,6 @@
 # 학습 포럼 — Day 1
 
-Flask, PostgreSQL, 바닐라 TypeScript와 fetch로 만드는 학습 게시판입니다. AI 요약과 대화는 준비 중이며, pgvector를 이용한 RAG는 이후 일차에 구현합니다.
+Flask, PostgreSQL, 바닐라 TypeScript와 fetch로 만드는 학습 게시판입니다. Day 2는 OpenAI 연결과 pgvector용 RAG 문서 색인, Day 3는 색인을 이용한 브라우저 질의응답을 다룹니다.
 
 ## 실행 방법
 
@@ -68,3 +68,70 @@ DB가 실행 중이고 시드가 입력된 상태에서 `.\.venv\Scripts\python.
 • 구현하며 배운 점
 
 • 한계점과 개선 아이디어
+
+## Day 2 · 연결과 게시글 색인
+
+과제 일정에서 Day 2는 LLM 연결과 RAG 준비까지다. 게시글을 청크로 나누고 pgvector에 저장하며, 갱신과 재실행을 검증한다. Day 3는 그 색인으로 질문을 검색하고 출처가 있는 답변을 보여준다. 현재 연결 확인과 D 색인은 OpenAI를 사용한다. 초기 문자 기반 색인 실험은 Gemini Embedding 2의 768차원 출력으로 재현할 수 있다. `DATABASE_URL`은 게시판과 공유한다.
+
+```powershell
+# 프로젝트 가상환경에 의존성을 설치합니다.
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe rag_index.py --smoke
+# 게시판 PostgreSQL이 실행 중인 상태에서 적용합니다.
+.\.venv\Scripts\python.exe rag_index.py --init
+.\.venv\Scripts\python.exe rag_index.py
+```
+
+프로젝트 루트의 `.env`에 연결 확인용 `OPENAI_API_KEY`를 설정합니다. 초기 Gemini 색인 명령의 키는 `LLM-API-KEY` 또는 `GEMINI_API_KEY`입니다. Flask와 색인 명령은 같은 파일을 읽으며, 같은 이름의 프로세스 환경 변수가 우선합니다.
+
+기본 실행은 게시글 및 청크 수만 출력합니다. `--smoke`는 고정된 한국어 테스트 문장만 전송합니다. `--apply`는 실제 글과 댓글 텍스트를 Google에 전송하므로 외부 처리가 허용된 데이터에 사용합니다. 작성자 필드와 원문 URL 메타데이터는 전송하지 않으며, 본문에 직접 포함된 문자열은 청크에 들어갑니다. [Gemini 데이터 처리 약관](https://aistudio.google.com/docs/terms)
+
+현재 D 전체 색인은 `python index_imported.py`로 준비합니다. 실제 OpenAI API와 격리된 PostgreSQL에서 테스트 댓글을 추가했을 때 새 댓글 청크 1개만 임베딩되고, 같은 상태로 재실행하면 신규 임베딩이 0개인 것을 확인했습니다. 브라우저 재현 명령의 기본 모드는 합성 글과 댓글만 사용하고 임시 DB를 정리합니다.
+
+2026-12-15 전체 D 색인을 검증했습니다. 수집 글 298개를 OpenAI 토크나이저로 분할한 청크 1,051개가 모두 768차원으로 저장됐으며 테스트 댓글 청크는 0개입니다. 당시 게시판의 실제 댓글은 0개였습니다. 동일 데이터 재실행에서 신규 임베딩과 색인 변경이 모두 0건이고, 모의 429 오류가 실패로 기록되는 것도 확인했습니다.
+
+```powershell
+# 단일 게시글을 검증할 때는 34를 실제 테스트용 게시글 번호로 바꿉니다.
+.\.venv\Scripts\python.exe rag_index.py --apply --post-id 34
+# 전체 게시판 색인 또는 새 글과 댓글 반영
+.\.venv\Scripts\python.exe rag_index.py --apply
+```
+
+본문과 댓글은 각각 최대 1,000자 단위로 자르고 인접 청크는 최대 120자를 겹칩니다. 청크마다 제목과 태그를 포함합니다. `rag_chunks`의 `post_id`는 게시글 상세 주소 `/#/posts/<id>`에 연결되고, 댓글 청크는 `comment_id`도 보존합니다. 글과 댓글 추가 후 색인 명령을 다시 실행하면 변경된 청크만 임베딩합니다. 실패한 게시글은 트랜잭션이 롤백되며 같은 명령을 재실행할 수 있습니다. 모델을 바꾸면 행의 모델 이름 차이로 다시 생성합니다. 출력 차원도 변경할 경우에는 열 타입 마이그레이션이 필요합니다.
+
+Google의 표준 유료 요금표 기준으로 100만 토큰당 Flash-Lite는 입력 $0.30, 출력 $2.50이고 Embedding 2는 텍스트 입력 $0.20입니다. 무료 할당량과 모델 접근은 프로젝트에 따라 달라집니다. [공식 요금표](https://aistudio.google.com/docs/pricing)
+
+## Day 3 · OpenAI 게시판 질의응답
+
+기존 프로젝트 가상환경에서 `npm run build`, `python rag_index.py --init`, `python app.py` 순으로 실행합니다. 게시판의 **새 채팅**에서 질문하고 **이전 대화**에서 출처와 작업 기록을 다시 엽니다. 전체 수집 글의 OpenAI 전송이 허용된 환경에서는 `python index_imported.py`로 색인합니다. 전체 벡터가 완성되면 해당 설정의 수집 글 색인을 한 트랜잭션으로 교체합니다. 중단 뒤에는 같은 명령으로 OpenAI 벡터 체크포인트를 재사용합니다.
+
+D는 OpenAI 임베딩 모델의 토크나이저로 입력 1,000토큰과 약 130토큰 겹침을 사용합니다. 전체 색인에는 수집 글과 DB에 저장된 실제 댓글이 들어갑니다. 검색은 `text-embedding-3-small`의 768차원 벡터를 exact cosine으로 비교해 청크 10개에서 최대 5개 글의 근거를 전달합니다. 생성과 질문 재구성은 `gpt-5.6-luna`의 Responses API를 사용합니다. 답변의 청크 ID를 검색 후보와 대조한 뒤 제목과 링크를 서버에서 붙입니다. 작성자 순위 판정에는 게시판 전체 집계가 필요합니다.
+
+환경 변수는 `OPENAI_LLM_MODEL`, `OPENAI_EMBEDDING_MODEL`, `OPENAI_EMBEDDING_DIMENSIONS`, `OPENAI_MAX_OUTPUT_TOKENS`, `OPENAI_REASONING_EFFORT`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_CHUNK_TOP_K`, `RAG_POST_TOP_K`입니다. 모델·차원·청킹 설정이 달라지면 해당 설정의 색인을 새로 준비합니다. 이전 Gemini 벡터는 별도 테이블에 보존됩니다.
+
+실제 글이나 댓글을 D 색인에 갱신하려면 외부 처리가 허용된 글 번호를 골라 `python rag_index.py --refresh-d --post-id 291`의 번호를 바꿔 실행합니다. 이 명령은 그 글의 색인을 현재 본문과 실제 댓글로 교체합니다.
+
+후속 질문은 최근 성공 대화 최대 3턴을 이용해 검색어를 재구성합니다. 저장되는 작업 기록은 실제 실행 단계, 상태, 결과, 소요 시간입니다. 로그인 전 대화 목록은 공동으로 표시됩니다. 2026-12-15에 실제 Chrome과 Gemini를 사용해 출처 있는 답변, 후속 질문, 근거 부족, 서버 재시작 뒤 대화·검색 질문·작업 기록 복원과 출처 링크를 표본 환경에서 확인했습니다. 전체 색인의 브라우저 검증은 프로젝트 루트에서 `$env:PYTHONPATH = (Get-Location).Path`를 설정한 뒤 `python tests/rag_browser_smoke.py --full-index`를 실행합니다.
+
+OpenAI 전체 색인에서도 Chrome으로 `mini GPT 구현`의 답변 출처를 클릭해 게시글 34번 상세 화면이 열리는 것을 확인했습니다. 게시판 전체 작성자 순위 질문과 게시판과 무관한 질문에는 출처 없이 근거 부족 응답이 표시됐습니다.
+
+## Day 4 · 로컬 MCP 도구
+
+프로젝트 가상환경에 `requirements.txt`를 설치하고 PostgreSQL과 OpenAI D 색인을 준비합니다. MCP 클라이언트에서 stdio 실행 파일은 프로젝트의 `.venv/Scripts/python.exe`, 인수는 `-X`, `utf8`, `mcp_server.py`의 절대 경로로 설정합니다. 서버는 Flask와 같은 `.env`를 읽습니다.
+
+| 도구 | 호출 인수 예시 | 결과 |
+| --- | --- | --- |
+| `search_posts` | `{"query":"mini GPT","mode":"keyword","limit":5}` | 글 ID, 제목, 태그, 날짜, 상세 경로를 반환합니다. `mode="semantic"`은 OpenAI D 색인을 사용해 글별 최고 청크의 유사도도 반환합니다. 두 모드에서 `tag`, `date_from`, `date_to`를 사용할 수 있습니다. 기간은 양 끝 날짜를 포함하며 수집 글은 원문 날짜, 나머지 글은 한국 시간 작성일을 기준으로 합니다. 검색은 기본 5건, 최대 20건입니다. |
+| `get_post` | `{"post_id":34,"comment_limit":10}` | 본문, 원문 출처, 댓글을 조회합니다. 댓글은 기본 10개, 최대 50개이며 다음 페이지가 있으면 `next_comment_offset`을 `comment_offset`으로 전달합니다. |
+| `suggest_tags` | `{"title":"작은 GPT 구현","body":"어텐션 구현 과정을 기록했습니다."}` | 기존 태그를 우선해 `existing_tags`와 `new_tags`를 합쳐 최대 5개 제안합니다. |
+
+성공에는 `ok`, `call_id`, `data`가 들어갑니다. 실패에는 MCP의 `isError`와 `ok: false`, `call_id`, `error.code`, `error.message`가 들어갑니다. 검색 결과가 없으면 성공 응답에 빈 목록을 반환합니다. 대표 오류 코드는 `INVALID_INPUT`, `NOT_FOUND`, `UPSTREAM_ERROR`입니다.
+
+호출 로그는 `ignore/mcp-calls.jsonl`에 시간, 호출 ID, 도구명, 성공 여부, 소요 시간, 결과 수, 오류 코드를 한 줄씩 기록합니다. 클라이언트가 받은 호출 ID로 로그를 찾을 수 있습니다.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 tests/mcp_smoke.py
+Get-Content -Tail 13 ignore/mcp-calls.jsonl
+```
+
+로컬 stdio 검증에서 도구 목록과 13회 호출을 확인했습니다. 키워드·기간·태그 필터, 의미 검색, 글 상세, 합성 초안 태그 추천, 입력 오류, 없는 글, API 키가 비어 있을 때의 외부 요청 오류를 검증했습니다. 의미 검색과 정상 태그 추천은 실제 OpenAI API를 사용했습니다.

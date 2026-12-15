@@ -56,7 +56,107 @@ function commentHtml(c:CommentEntry){return `<div class="comment"><b>${esc(c.aut
 function create(){app.innerHTML=`<a class="back" href="#/">← 목록으로</a><h1>새 글 작성</h1><p class="subtitle">질문이나 배움의 기록을 남겨 주세요.</p><form id="create"><label>제목</label><input name="title" maxlength="200" required><label>작성자</label><input name="author" maxlength="80" required><label>본문</label><textarea name="body" maxlength="20000" required></textarea><label>태그</label><input name="tags" placeholder="쉼표로 구분해 입력"><p class="error" role="alert"></p><div class="actions"><button class="primary">게시글 저장</button><a class="secondary" href="#/">취소</a></div></form>`;
  const f=app.querySelector<HTMLFormElement>("#create")!;f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));try{const r=await api<{id:number}>("/api/posts",json({...d,tags:String(d.tags).split(",")}));location.hash=`#/posts/${r.id}`;}catch(err){f.querySelector<HTMLElement>(".error")!.textContent=(err as Error).message;}};
 }
-function route(){version++;loading=false;wheelCount=0;const hash=location.hash||"#/";if(hash==="#/new")create();else if(/^#\/posts\/\d+$/.test(hash))detail(hash.split("/").pop()!);else{page=1;shell();load(false);}}
+type ChatSummary = {id:number;title:string};
+type ChatSource = {post_id:number;title:string;url:string;uses_test_comment?:boolean};
+type ChatResult = {answer:string;status:string;sources:ChatSource[];search_query:string;
+  logs:{stage:string;status:string;detail:string;duration_ms:number}[]};
+type ChatTurn = {question:string;result:ChatResult};
+
+async function loadChatHistory(){
+  const target=document.querySelector<HTMLElement>("#chat-history")!;
+  try{
+    const chats=await api<ChatSummary[]>("/api/rag/chats");
+    target.innerHTML=chats.length
+      ? chats.map(chat=>`<a class="chat-history-link" href="#/chat/${chat.id}">${esc(chat.title)}</a>`).join("")
+      : '<p class="side-empty">아직 대화가 없습니다</p>';
+  }catch{
+    target.textContent="이전 대화를 불러올 수 없습니다.";
+  }
+}
+
+function chatTurn(turn:ChatTurn){
+  const result=turn.result;
+  const sources=result.sources.map(source=>
+    `<li><a href="/#/posts/${source.post_id}">${esc(source.title)}</a>
+      <small>글 #${source.post_id}${source.uses_test_comment ? " · 테스트 댓글 근거" : ""}</small></li>`).join("");
+  const logs=result.logs.map(log=>`<li>${esc(log.stage)} · ${esc(log.status)} · ${log.duration_ms}ms<br><small>${esc(log.detail)}</small></li>`).join("");
+  return `<article class="chat-turn"><h2>${esc(turn.question)}</h2>
+    <p class="chat-answer">${esc(result.answer)}</p>
+    ${sources ? `<h3>참고 게시글</h3><ul class="chat-sources">${sources}</ul>` : ""}
+    <details class="chat-logs"><summary>작업 기록</summary>
+      <p>검색 질문: <span class="chat-query">${esc(result.search_query)}</span></p><ol>${logs}</ol>
+    </details></article>`;
+}
+
+async function chatPage(chatId?:number){
+  const current=version;
+  app.innerHTML=`<section class="chat-page"><h1>게시판 AI 도우미</h1>
+    <p class="chat-scope"></p>
+    <div id="chat-turns" aria-live="polite"></div>
+    <form id="chat-form">
+      <label for="chat-question">질문</label>
+      <textarea id="chat-question" name="question" maxlength="1000" required rows="3"></textarea>
+      <button class="primary" type="submit">질문 보내기</button>
+      <p class="chat-status" role="status"></p>
+    </form></section>`;
+  const form=document.querySelector<HTMLFormElement>("#chat-form")!;
+  const turns=document.querySelector<HTMLElement>("#chat-turns")!;
+  const status=form.querySelector<HTMLElement>(".chat-status")!;
+  const question=form.querySelector<HTMLTextAreaElement>("textarea")!;
+  const send=form.querySelector<HTMLButtonElement>("button")!;
+  const scope=app.querySelector<HTMLElement>(".chat-scope")!;
+  void api<{indexed_posts:number;indexed_imported:number;imported_posts:number;has_test_comments:boolean}>("/api/rag/scope")
+    .then(data=>{
+      if(data.indexed_posts===0){scope.textContent="검색할 수 있는 게시글 색인이 없습니다.";return;}
+      const full=data.indexed_imported===data.imported_posts && data.imported_posts>0;
+      const label=full ? "수집 게시글 전체를 포함한" : "현재 색인에 포함된";
+      scope.textContent=`${label} 게시글 ${data.indexed_posts}개에서 검색합니다.`
+        +(data.has_test_comments ? " 테스트 댓글을 포함합니다." : "");
+    })
+    .catch(()=>{scope.textContent="현재 색인 범위를 불러오지 못했습니다.";});
+  if(chatId){
+    send.disabled=true;
+    try{
+      const previous=await api<{turns:ChatTurn[]}>(`/api/rag/chats/${chatId}`);
+      if(version!==current)return;
+      turns.innerHTML=previous.turns.map(chatTurn).join("");
+      send.disabled=false;
+    }catch(error){
+      status.textContent=(error as Error).message;
+      return;
+    }
+  }
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const text=question.value.trim();
+    if(!text||send.disabled)return;
+    send.disabled=true;
+    status.textContent="게시글을 검색하고 답변을 준비하고 있습니다.";
+    try{
+      const data=await api<{chat_id:number;result:ChatResult}>("/api/rag/ask",json({chat_id:chatId,question:text}));
+      void loadChatHistory();
+      if(version!==current)return;
+      chatId=data.chat_id;
+      history.replaceState(null,"",`#/chat/${chatId}`);
+      turns.insertAdjacentHTML("beforeend",chatTurn({question:text,result:data.result}));
+      if(data.result.status!=="error") question.value="";
+      status.textContent="";
+    }catch(error){
+      status.textContent=(error as Error).message;
+    }finally{
+      send.disabled=false;
+    }
+  });
+}
+
+function route(){version++;loading=false;wheelCount=0;const hash=location.hash||"#/";
+  if(hash==="#/chat")void chatPage();
+  else if(/^#\/chat\/\d+$/.test(hash))void chatPage(Number(hash.split("/").pop()));
+  else if(hash==="#/new")create();
+  else if(/^#\/posts\/\d+$/.test(hash))detail(hash.split("/").pop()!);
+  else{page=1;shell();load(false);}
+}
 window.addEventListener("hashchange",route);
 window.addEventListener("wheel",e=>{if(!more||loading||!app.querySelector("#more")||e.deltaY<=0||window.innerHeight+window.scrollY<document.documentElement.scrollHeight-3)return;const now=Date.now();if(now-lastWheel<300)return;lastWheel=now;wheelCount++;if(wheelCount>=2){wheelCount=0;load(true);}}, {passive:true});
 route();
+void loadChatHistory();
