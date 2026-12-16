@@ -78,21 +78,45 @@ form.addEventListener('submit', async (event) => {
   }
   button.disabled = true;
   statusLine.textContent = '비교 중…';
+  const panels = new Map();
+  for (const [model, label] of [['gpt', 'GPT'], ['gemini', 'Gemini']]) {
+    for (const rag of [true, false]) {
+      const panel = node('article', '', 'comment');
+      panel.tabIndex = -1;
+      panel.setAttribute('aria-busy', 'true');
+      const placeholder = node('div', '', 'cell-placeholder');
+      placeholder.setAttribute('aria-hidden', 'true');
+      panel.append(node('h3', `${label} ${rag ? '+ RAG' : '단독'}`), placeholder);
+      panels.set(`${model}:${rag}`, panel);
+      cells.append(panel);
+    }
+  }
+  evidenceList.replaceChildren(node('p', '근거 찾는 중…'));
+  results.hidden = false;
   try {
     const data = await request('/api/rag/compare', {question});
+    statusLine.textContent = data.notice || '';
+    if (!data.cells?.length) {
+      cells.replaceChildren();
+      results.hidden = true;
+      return;
+    }
     const evidence = data.evidence.map(({post_id, chunk_no, revision, scope}) => ({post_id, chunk_no, revision, scope}));
     const sources = [...new Map(data.evidence.map(item => [item.post_id, item])).values()];
     evidenceList.replaceChildren(sources.length
       ? sourceList(sources) : node('p', '검색된 게시판 근거가 없습니다'));
     for (const cell of data.cells) {
-      const panel = node('article', '', 'comment');
-      panel.tabIndex = -1;
+      const panel = panels.get(`${cell.model}:${cell.rag}`);
+      if (!panel) continue;
       renderCell(panel, cell, question, evidence);
-      cells.append(panel);
+      panel.removeAttribute('aria-busy');
+      panels.delete(`${cell.model}:${cell.rag}`);
     }
-    results.hidden = !data.cells.length;
-    statusLine.textContent = data.notice || '';
+    for (const panel of panels.values()) panel.remove();
+    results.hidden = !cells.childElementCount;
   } catch (error) {
+    cells.replaceChildren();
+    results.hidden = true;
     statusLine.textContent = error.message;
   } finally {
     button.disabled = false;
