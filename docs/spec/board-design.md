@@ -105,6 +105,8 @@
 
 최종 검증 결과(1회차, `877229c`, 격리 MongoDB 127.0.0.1:27018): 머지 가능. 승인 테스트 `tests/test_board_design.py`와 4·5절이 승인본(검증 봇 세션 기록 복원본, Orca 체크포인트 `43cb965`)과 줄 끝을 빼고 동일, how-to-song 대비 tests/ 변경은 이 파일 추가뿐. `tests/test_board_design.py` 3회 반복 각 16 통과·0 건너뜀, 전체 `python -m pytest -q -rs` 293 통과·0 실패·6 건너뜀(실제 호출 4, `BOARD_BROWSER_URL` 필요 브라우저 2), `node --check static/board.js`·`git diff --check` 종료 코드 0.
 
+최종 검증 결과(2회차, `3cc1e26`, 격리 MongoDB 127.0.0.1:27018): 머지 가능. 승인 테스트 2개와 명세 2개가 승인본(r2) SHA256과 일치. how-to-song 대비 tests/ 내용 변경은 `test_board_design.py` 추가와 `test_rag_compare.py`의 빈 카드 검사 1곳(0개→4개, `aria-busy`·`.cell-placeholder` 0개 확인 추가, 3절과 일치)뿐이고 나머지는 줄 끝 문자 변경. 삭제·약화·skip 추가 없음, summary-list 문서 없음. `test_board_design.py`+`test_rag_compare.py` 3회 반복 각 143 통과·0 건너뜀, 전체 301 통과·0 실패·6 건너뜀. 브라우저 테스트 2개는 `BOARD_BROWSER_URL`로 PR 서버(시드 데이터 넣은 임시 DB)에 2회 실행해 모두 통과, 구현 보고의 실패와 MCP stdio 503은 재현되지 않음. 참고: 이 커밋에서 `tests/test_rag_compare.py`·`docs/intent/board-design.md`가 CRLF로 저장되어 `git diff --check`가 종료 코드 2(`cr-at-eol` 허용 시 0).
+
 ### 4-1. 최종 검증 기록
 
 검증 봇이 최종 검증마다 한 줄씩 추가한다. 실패 횟수는 이 표로 센다.
@@ -112,6 +114,7 @@
 | 회차 | 날짜 | PR·커밋 | 판정 (머지 가능/수정 필요) | 이유 |
 | --- | --- | --- | --- | --- |
 | 1 | 2026-12-16 | [`877229c`](https://github.com/Snoopykid/Week-16-notice-board/pull/2) (PR #2) | 머지 가능 | 승인 테스트·4·5절이 승인본과 동일(삭제·약화·skip 추가·기준 커밋 변경 없음), 4절 테스트 16개 3회 모두 통과, 전체 293 통과·6 건너뜀 |
+| 2 | 2026-12-16 | [`3cc1e26`](https://github.com/Snoopykid/Week-16-notice-board/pull/2) (PR #2) | 머지 가능 | 승인본 해시 일치, 테스트 삭제·약화·skip 추가 없음, 두 테스트 파일 143개 3회 모두 통과, 전체 301 통과·6 건너뜀, 브라우저 테스트 2개 별도 실행 통과, PR에서만 생긴 실패 없음. 이후 b82baf9는 줄 끝(LF)만 정리, 내용 동일(git diff --ignore-cr-at-eol 비어 있음) |
 
 ## 5. 유저 테스트 검증
 
