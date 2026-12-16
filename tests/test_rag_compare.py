@@ -730,7 +730,9 @@ def test_compare_page_dedups_evidence_and_shows_notice(app):
 
             page.get_by_role('button', name='비교').click()
             expect(page.get_by_text('NOTICE-FIXTURE')).to_be_visible()
-            expect(page.locator('#compare-cells article')).to_have_count(0)
+            expect(page.locator('#compare-cells article')).to_have_count(4)  # 빈 카드로 되돌아감
+            expect(page.locator('#compare-cells [aria-busy]')).to_have_count(0)
+            expect(page.locator('#compare-cells .cell-placeholder')).to_have_count(0)
 
 
 EMPTY_ANSWER = '모델이 빈 답을 돌려줬습니다'
