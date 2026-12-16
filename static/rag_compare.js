@@ -35,7 +35,7 @@ async function request(path, data) {
   return body;
 }
 
-function renderCell(panel, cell, question, evidence) {
+function renderCell(panel, cell, question, evidence, intent) {
   const {model, model_name, rag, status, answer, sources, error, insufficient_evidence} = cell;
   panel.replaceChildren(node('h3', `${model === 'gpt' ? 'GPT' : 'Gemini'} ${rag ? '+ RAG' : '단독'}`),
     node('p', model_name || '모델명 미설정', 'meta'));
@@ -53,9 +53,9 @@ function renderCell(panel, cell, question, evidence) {
     retry.disabled = true;
     message.textContent = '다시 시도 중…';
     try {
-      const updated = await request('/api/rag/compare/cell', {question, model, rag, evidence});
+      const updated = await request('/api/rag/compare/cell', {question, model, rag, evidence, intent});
       if (!message.isConnected) return;
-      renderCell(panel, updated.cell, question, evidence);
+      renderCell(panel, updated.cell, question, evidence, intent);
       panel.focus();
     } catch (error) {
       message.textContent = error.message;
@@ -121,7 +121,7 @@ form.addEventListener('submit', async (event) => {
     for (const [slot, panel] of panels) {
       setSlot(panel, 'empty');
       const cell = returnedCells.get(slot);
-      if (cell) renderCell(panel, cell, question, evidence);
+      if (cell) renderCell(panel, cell, question, evidence, data.intent);
     }
   } catch (error) {
     for (const panel of panels.values()) setSlot(panel, 'empty');

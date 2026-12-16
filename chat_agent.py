@@ -14,11 +14,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from board_db import BoardError, validate_id
 from draft_agent import DraftJudgment, TOOL_BUDGET, TRANSIENT, _bounded, _outcome
 from llm import TIMEOUT, ModelError, _required, _settings, generate_json, request_deadline
-from rag import INSUFFICIENT_ANSWER, MAX_CHUNKS
+from rag import INSUFFICIENT_ANSWER, MAX_CHUNKS, NO_RELATED_POST
 
 
 DEADLINE_SECONDS = 60
 MAX_CHAT_LENGTH = 5000
+TOPIC_MIN_SCORE = 0.3
 DRAFT_PROMPT = '초안의 제목과 본문을 함께 보내 주세요.'
 POST_PROMPT = '요약할 게시글 링크나 ID를 보내 주세요.'
 
@@ -60,6 +61,10 @@ class summarize_thread(ToolInput):
     )
 
 
+class summarize_topic(ToolInput):
+    """Summarize or organize material about a named topic when no post ID or link is given."""
+
+
 class clarify(ToolInput):
     """Ask for required information before any lookup or for a clearer board request."""
 
@@ -70,10 +75,10 @@ class SuggestedTitle(BaseModel):
     title: str = Field(min_length=1, max_length=120, pattern=r'^[^\r\n]+$')
 
 
-CHOICES = (semantic_search, search_posts, suggest_tags, check_duplicate, summarize_thread, clarify)
+CHOICES = (semantic_search, search_posts, suggest_tags, check_duplicate, summarize_thread, summarize_topic, clarify)
 CHOICE_BY_NAME = {schema.__name__: schema for schema in CHOICES}
 INTENTS = {'semantic_search': 'question', 'search_posts': 'question', 'suggest_tags': 'writing',
-           'check_duplicate': 'duplicate', 'summarize_thread': 'summary'}
+           'check_duplicate': 'duplicate', 'summarize_thread': 'summary', 'summarize_topic': 'summary'}
 
 POST_NUMBER = r'[1-9][0-9]{0,18}'
 NUMBERED_POST = r'\s*번\s*(?:게시글|게시판|글)'
@@ -123,8 +128,9 @@ def select_tool(message):
                            '전달되지 않습니다. “7번 글”, “27번 게시글”, “7번 게시판”도 명시된 게시글입니다. '
                            'post_id에는 숫자만 넣으세요. 글 전체 또는 본문과 댓글을 함께 요청하면 full, '
                            '댓글 요약을 요청하면 comments입니다. 대상 글이 여러 개면 하나를 지정해 달라고 요청하세요. '
-                           '댓글이나 글 요약은 명시한 게시글 링크 또는 ID가 없으면 '
-                           'clarify(post)를 선택하세요. 중복 확인이나 제목·태그 추천은 실제 초안 제목과 '
+                           '요약할 게시글 링크나 ID가 있으면 summarize_thread를, 링크나 ID 없이 주제(개념·키워드)를 '
+                           '밝혀 요약·정리를 요청하면 summarize_topic을 선택하세요. “그 글 요약해줘”처럼 주제도 '
+                           '링크나 ID도 없는 요약은 clarify(post)를 선택하세요. 중복 확인이나 제목·태그 추천은 실제 초안 제목과 '
                            '본문이 모두 없으면 clarify(draft)를 선택하세요. 빈 검색 조건으로 검색하지 '
                            '마세요. 키워드·태그·기간으로 글 목록을 찾는 요청에는 search_posts를 선택하세요. '
                            '개념의 정의, 원리, 차이, 사용법 등 명확한 학습 질문은 게시판을 언급하지 않아도 '
@@ -167,6 +173,12 @@ def collect_evidence(rag, attempt, mcp_call, deadline, message, draft=None):
     candidates = list(dict.fromkeys(hit['post_id'] for hit in hits or ()))[:3]
     details = [detail for target in candidates if (detail := mcp_call('get_post', {'post_id': target}))]
     return hits, candidates, details
+
+
+def pick_topic_post(hits):
+    if hits and hits[0]['score'] >= TOPIC_MIN_SCORE:
+        return hits[0]['post_id']
+    return None
 
 
 def run_chat(db, rag, mcp, *, message=None, post_id=None):
@@ -219,6 +231,14 @@ def run_chat(db, rag, mcp, *, message=None, post_id=None):
         notice, args = prepare_tool(name, args, message)
         if notice:
             return {'status': 'clarify', 'answer': notice}
+        if name == 'summarize_topic':
+            hits = collect_evidence(rag, attempt, mcp_call, work_deadline, message)
+            if hits is None:
+                return {}
+            target = pick_topic_post(hits)
+            if target is None:
+                return {'answer': NO_RELATED_POST}
+            name, args = 'summarize_thread', {'post_id': target, 'scope': 'full'}
         if name == 'summarize_thread':
             value = mcp_call(name, args)
             if value:
@@ -358,6 +378,13 @@ def run_compare(db, rag, mcp, question):
         intent = 'clarify' if notice else INTENTS[name]
         if notice:
             return {'intent': intent, 'notice': notice, 'evidence': [], 'cells': []}
+        if name == 'summarize_topic':
+            hits = collect_evidence(rag, attempt, mcp_call, work_deadline, question)
+            target = pick_topic_post(hits)
+            if target is None:
+                notice, hits = NO_RELATED_POST, []
+            else:
+                name, args = 'summarize_thread', {'post_id': target, 'scope': 'full'}
         if name == 'summarize_thread':
             detail = mcp_call('get_post', {'post_id': args['post_id']})
             if detail.get('error') == 'post_not_found':
@@ -374,7 +401,7 @@ def run_compare(db, rag, mcp, question):
         elif name in ('suggest_tags', 'check_duplicate'):
             _, _, details = collect_evidence(rag, attempt, mcp_call, work_deadline, question, args)
             hits = [rag.whole_post_evidence(detail['post'], detail['comments']) for detail in details]
-        else:
+        elif name != 'summarize_topic':
             hits = collect_evidence(rag, attempt, mcp_call, work_deadline, question)
 
         result = rag.compare(question, hits, intent=intent, notice=notice)
