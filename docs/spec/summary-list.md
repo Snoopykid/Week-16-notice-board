@@ -137,13 +137,15 @@
 | 실제 모델 도구 선택 | 같은 조건. `select_tool`에 세 문장 | tests/test_summary_list.py::test_live_topic_and_bare_summary_routing | 실제(OpenAI). 없으면 건너뜀 | "TCP에 대한 내용 요약해줘" → `summarize_topic`, "그 글 요약해줘" → `clarify(post)`, "7번 글 요약해줘" → `summarize_thread(7, full)` | 프롬프트 문장이 실제 모델에서 의도대로 고르지 못하는 오류 |
 | 전체 자동 테스트 | `BOARD_TEST_MONGODB_URI`에 임시 mongod를 주고 `.venv/Scripts/python.exe -m pytest -q` | tests/ 전체 | 모의 + 임시 MongoDB(브라우저·live는 조건 없으면 건너뜀) | 실패 0. MCP stdio 테스트가 `mcp_disconnected`로 실패하면 단독으로 다시 돌려 부하 탓인지 구분 | 다른 기능 회귀 |
 
+결과(1회차, 2026-12-16): 승인본 3개 파일 SHA256 일치, test_chat.py는 승인된 두 줄만 변경, `git diff --check` 종료 코드 0, `static/board.js`·`templates` 변경 없음. 4절 세 파일 반복 실행 4회 중 3회 실패 0, 1회 부하성 실패 1개(단독 재실행 통과). 실제 임베딩 관련도 0.3 실측과 live 모델 테스트는 하지 않았다.
+
 ### 4-1. 최종 검증 기록
 
 검증 봇이 최종 검증마다 한 줄씩 추가한다. 실패 횟수는 이 표로 센다.
 
 | 회차 | 날짜 | PR·커밋 | 판정 (머지 가능/수정 필요) | 이유 |
 | --- | --- | --- | --- | --- |
-| 1 | [YYYY-MM-DD] | [링크 또는 SHA] | [판정] | [실패한 테스트·약해진 테스트 등] |
+| 1 | 2026-12-16 | PR #3 46ce6c4 | 머지 가능 | 4절 세 파일 4회 실행 중 3회 197개 통과·2개 건너뜀, 1회만 기존 테스트 test_search_posts_evidence_is_up_to_ten_posts가 503으로 실패했고 단독 재실행에서 통과(부하성). 약해지거나 지워진 테스트 없음. 전체 pytest는 사용자 요청으로 생략 |
 
 ## 5. 유저 테스트 검증
 
