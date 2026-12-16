@@ -54,6 +54,7 @@ function renderCell(panel, cell, question, evidence) {
     message.textContent = '다시 시도 중…';
     try {
       const updated = await request('/api/rag/compare/cell', {question, model, rag, evidence});
+      if (!message.isConnected) return;
       renderCell(panel, updated.cell, question, evidence);
       panel.focus();
     } catch (error) {
@@ -65,34 +66,66 @@ function renderCell(panel, cell, question, evidence) {
   panel.append(message, retry);
 }
 
+function setSlot(panel, state) {
+  panel.replaceChildren(panel.firstElementChild);
+  panel.removeAttribute('aria-busy');
+  if (state === 'busy') {
+    panel.setAttribute('aria-busy', 'true');
+    const placeholder = node('div', '', 'cell-placeholder');
+    placeholder.setAttribute('aria-hidden', 'true');
+    panel.append(placeholder);
+  }
+}
+
+const panels = new Map();
+for (const [model, label] of [['gpt', 'GPT'], ['gemini', 'Gemini']]) {
+  for (const rag of [true, false]) {
+    const panel = node('article', '', 'comment');
+    panel.tabIndex = -1;
+    panel.dataset.slot = `${model}:${rag}`;
+    panel.append(node('h3', `${label} ${rag ? '+ RAG' : '단독'}`));
+    panels.set(panel.dataset.slot, panel);
+    cells.append(panel);
+  }
+}
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = form.querySelector('button');
   if (button.disabled) return;
   const question = form.elements.question.value;
   results.hidden = true;
-  cells.replaceChildren();
   if (!question.trim() || Array.from(question).length > 1000) {
+    for (const panel of panels.values()) setSlot(panel, 'empty');
     statusLine.textContent = '질문을 1~1000자로 입력해 주세요.';
     return;
   }
   button.disabled = true;
   statusLine.textContent = '비교 중…';
+  for (const panel of panels.values()) setSlot(panel, 'busy');
+  evidenceList.replaceChildren(node('p', '근거 찾는 중…'));
+  results.hidden = false;
   try {
     const data = await request('/api/rag/compare', {question});
+    statusLine.textContent = data.notice || '';
+    if (!data.cells?.length) {
+      for (const panel of panels.values()) setSlot(panel, 'empty');
+      results.hidden = true;
+      return;
+    }
     const evidence = data.evidence.map(({post_id, chunk_no, revision, scope}) => ({post_id, chunk_no, revision, scope}));
     const sources = [...new Map(data.evidence.map(item => [item.post_id, item])).values()];
     evidenceList.replaceChildren(sources.length
       ? sourceList(sources) : node('p', '검색된 게시판 근거가 없습니다'));
-    for (const cell of data.cells) {
-      const panel = node('article', '', 'comment');
-      panel.tabIndex = -1;
-      renderCell(panel, cell, question, evidence);
-      cells.append(panel);
+    const returnedCells = new Map(data.cells.map(cell => [`${cell.model}:${cell.rag}`, cell]));
+    for (const [slot, panel] of panels) {
+      setSlot(panel, 'empty');
+      const cell = returnedCells.get(slot);
+      if (cell) renderCell(panel, cell, question, evidence);
     }
-    results.hidden = !data.cells.length;
-    statusLine.textContent = data.notice || '';
   } catch (error) {
+    for (const panel of panels.values()) setSlot(panel, 'empty');
+    results.hidden = true;
     statusLine.textContent = error.message;
   } finally {
     button.disabled = false;
