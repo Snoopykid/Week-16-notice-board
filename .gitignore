@@ -2,6 +2,8 @@
 forum_output/
 __pycache__/
 .venv/
+.env
+logs/
 
 .codex/
 .forum-chrome-profile/

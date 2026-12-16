@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><title>정글 학습 게시판</title
+  ><a href="index.html">게시판으로 이동</a>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const id = params.get("post_id");
+    const board = params.get("source") === "forum" ? "&source=forum" : "";
+    location.replace(
+      id
+        ? "post.html?id=" + encodeURIComponent(id) + "#discussion"
+        : "index.html?panel=ask" + board,
+    );
+  </script>
+</html>

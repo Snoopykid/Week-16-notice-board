@@ -2,59 +2,99 @@
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
-    <link rel="stylesheet" href="/static/style.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>정글 학습 게시판</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="board.js"></script>
   </head>
   <body>
-    <h1>정글 학습 게시판</h1>
-    <!-- 글쓰기는 다른 화면을 여는 링크다. 글 저장 요청은 new-post.html의 폼이 보낸다. -->
-    <p>
-      <a class="button" href="/static/new-post.html">글쓰기</a>
-      <a class="button" href="/static/assistant.html">AI 도우미</a>
-    </p>
-    <p id="status">게시글을 불러오는 중이에요.</p>
-    <ul id="posts"></ul>
-
-    <script>
-      async function loadPosts() {
-        const status = document.querySelector("#status");
-        const list = document.querySelector("#posts");
-
-        try {
-          // fetch의 기본 메서드는 GET이다. Flask의 app.py에서 list_posts()가 이 요청을 받는다.
-          const response = await fetch("/api/posts");
-          if (!response.ok) {
-            // 서버가 404나 500을 보낸 경우에도 응답은 도착한다. throw로 아래 catch에서 처리한다.
-            throw new Error(`HTTP ${response.status}`);
-          }
-
-          // HTTP 응답의 본문을 읽어 게시글 배열로 바꾼 뒤, 글마다 목록 항목(li)을 만든다.
-          const posts = await response.json();
-          for (const post of posts) {
-            const item = document.createElement("li");
-
-            const link = document.createElement("a");
-            // 제목을 누르면 상세 HTML이 열리고, ?id= 뒤의 값으로 열어야 할 글을 알려준다.
-            link.href = `/static/post.html?id=${encodeURIComponent(post.id)}`;
-            link.textContent = post.title;
-
-            const date = new Date(post.created_at).toLocaleDateString("ko-KR");
-            item.append(
-              link,
-              ` · ${post.author} · ${date} · ${post.tags.join(", ")}`,
-            );
-            // 제목과 글 정보를 담은 한 항목을 전체 목록(ul)에 붙인다.
-            list.append(item);
-          }
-
-          status.textContent = `게시글 ${posts.length}개`;
-        } catch (error) {
-          status.textContent = `게시글을 불러오지 못했어요. (${error.message})`;
-        }
-      }
-
-      // 페이지를 열었을 때 이 줄이 함수를 시작하고, 함수 안의 fetch가 HTTP 요청을 보낸다.
-      loadPosts();
-    </script>
+    <header></header>
+    <main>
+      <div class="layout">
+        <section class="feed">
+          <div class="heading">
+            <h1 id="board-title">학습 게시판</h1>
+            <span id="count"></span>
+            <input
+              type="search"
+              id="filter"
+              placeholder="제목·태그 검색"
+              aria-label="목록에서 제목 또는 태그 검색"
+            />
+          </div>
+          <p role="status" id="status">목록을 불러오고 있어요.</p>
+          <section id="references" hidden>
+            <h2>답변에 참고한 글</h2>
+            <ul id="pins"></ul>
+          </section>
+          <ul id="posts" class="card"></ul>
+        </section>
+        <aside class="card" id="panel">
+          <div class="panel-head">
+            <h2><span class="star">✦</span> AI 도우미</h2>
+            <button id="toggle" aria-controls="tools">열기</button>
+          </div>
+          <div id="tools">
+            <div class="tabs">
+              <button aria-pressed="true" id="ask">게시판에 질문</button
+              ><button aria-pressed="false" id="report">게시판 리포트</button>
+            </div>
+            <form id="question-form">
+              <p>학습 게시판과 포럼 원문 전체에서 찾아요.</p>
+              <textarea
+                aria-label="질문"
+                rows="4"
+                required
+                placeholder="궁금한 개념이나 과제를 물어보세요."
+              ></textarea
+              ><label class="option"
+                ><input type="checkbox" id="full" /> 관련 글의 본문과 댓글까지
+                읽고 답변</label
+              >
+              <button class="primary">질문 보내기</button>
+            </form>
+            <div id="examples">
+              <h3>추천 질문</h3>
+              <button>미로에서 최소 이동 횟수를 구하려면?</button>
+              <button>Pintos에서 SPT는 어떤 역할을 하나요?</button>
+            </div>
+            <form id="period" hidden>
+              <h3>리포트 기간</h3>
+              <p>
+                학습 시드는 학습 기준일, 포럼과 직접 쓴 글은 작성일로 집계해요. 한국
+                시간 기준으로 양 끝 날짜를 포함해요.
+              </p>
+              <div class="heading">
+                <button type="button" id="prev" aria-label="이전 달">‹</button
+                ><strong id="month" aria-live="polite"></strong
+                ><button type="button" id="next" aria-label="다음 달">›</button>
+              </div>
+              <div class="week">
+                <span>일</span><span>월</span><span>화</span><span>수</span
+                ><span>목</span><span>금</span><span>토</span>
+              </div>
+              <div id="days"></div>
+              <div class="dates">
+                <label>시작일<input required type="date" id="start" /></label
+                ><label>종료일<input required type="date" id="end" /></label>
+              </div>
+              <p id="range" role="status"></p>
+              <div class="actions">
+                <button type="button" id="reset">초기화</button
+                ><button class="primary">리포트 보기</button>
+              </div>
+            </form>
+            <p id="progress" role="status"></p>
+            <section id="result" hidden>
+              <div class="heading">
+                <h3 id="label"></h3>
+                <button id="close">결과 닫기</button>
+              </div>
+              <div id="answer"></div>
+            </section>
+          </div>
+        </aside>
+      </div>
+    </main>
   </body>
 </html>

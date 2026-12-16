@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>정글 학습 게시판 도우미 · 16주차 발표</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f9f6;color:#112f28;font:clamp(17px,1.65vw,30px)/1.55 "Malgun Gothic",sans-serif;word-break:keep-all;letter-spacing:-.035em}
+main{max-width:1500px;width:88%;margin:auto}
+header,footer{display:flex;align-items:center;gap:1em;font-size:.8em;padding:1.1em 0;color:#336153}
+header{border-bottom:1px solid #c8d9ce}
+header b{margin-right:auto;color:#007653;font-size:1.3em}
+section{min-height:75vh;display:flex;flex-direction:column;justify-content:center;padding:1em 0}
+h1,h2{font-size:clamp(32px,4.1vw,76px);line-height:1.24;letter-spacing:-.06em;margin:.4em 0 .72em}
+h1{font-size:clamp(40px,min(5.4vw,8.8vh),100px)}
+p{margin:.5em 0}
+em,small{font-style:normal;color:#007651;font-weight:700}
+small{font-size:.79em;letter-spacing:.025em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:.7em;margin:.7em 0}
+article{background:white;padding:1.2em;border:1px solid #d8e5de;border-radius:16px}
+article b{display:block;margin:.1em 0 .55em;font-size:1.13em}
+article p,aside{font-size:.87em;color:#456158}
+article:last-child{background:#dff4e8;border-color:#b0d9c6}
+code{font-size:.84em;overflow-wrap:anywhere;color:#006943}
+footer{border-top:1px solid #c8d9ce}
+footer span{margin-right:auto}
+button{cursor:pointer;border-radius:8px;border:1px solid #afcdbd;color:#006b49;background:white;padding:.5em 1em;font:inherit}
+button:last-child{background:#007651;color:white}
+button:disabled{opacity:.42;cursor:default}
+[hidden]{display:none}
+@media print{header,footer{display:none}section[hidden],section{display:flex;break-after:page;min-height:90vh}section:last-of-type{break-after:auto}@page{size:landscape}}
+.comparison article{padding:1.1em}
+.comparison p{display:grid;grid-template-columns:3em 1fr;gap:.5em;line-height:1.5;margin:.8em 0 0}
+.comparison strong{color:#126044}
+.comparison p:last-child strong{color:#85512a}
+.comparison b{border-bottom:1px solid #bdd8cb;padding-bottom:.55em}
+</style>
+<main>
+<header><b>Jungle</b>정글 13기 · 16주차 개인 프로젝트</header>
+<section>
+<small>01 / 학습 게시판 도우미</small>
+<h1>이 질문, 이미 누군가<br><em>올렸을까?</em></h1>
+<p>기존 글에서 답을 찾고, 고민이 남으면 초안을 점검한 뒤 직접 올린다.</p>
+<div class="grid"><article><b>67편</b>학습 글 32 · 포럼 32 · 직접 작성 3</article><article><b>490개</b>원문과 연결된 검색 청크</article><article><b>6가지 요청</b>게시판 도구 4개로 처리</article></div>
+<aside>2026. 12. 16. 개발 DB 기준 · 저장소에는 학습 시드 32편 포함</aside>
+</section>
+<section hidden>
+<small>02 / 데이터 흐름</small><h2>글 한 편이 검색 결과가 되기까지</h2>
+<div class="grid"><article><small>01 · 저장</small><b>글과 댓글</b>브라우저 → Flask → MongoDB<p>posts에 작성자, 원문, 태그, 댓글을 보관한다.</p></article>
+<article><small>02 · 분할</small><b>최대 300자</b>문단 → 문장 → 공백 → 글자<p>문단 한 개가 1,500자여도 검색 가능한 크기로 나눈다.</p></article>
+<article><small>03 · 임베딩</small><b>3,072차원 벡터</b>Gemini → rag_chunks<p>원문 조각과 글 ID를 벡터에 연결해 출처로 돌아간다.</p></article></div>
+<p>댓글이 추가되면 해당 글을 다시 읽고, 내용이 같은 조각의 벡터는 재사용한다.</p>
+</section>
+<section hidden>
+<small>03 / RAG 비교 실험</small><h2>같은 질문에 <em>게시판 근거</em>만 바꿨다</h2>
+<p>“게시판 3주차 BFS와 DFS 개념 글의 예시에서 두 탐색의 정점 방문 순서를 각각 알려줘.”</p>
+<div class="grid"><article><small>검색 자료 없음</small><b>“모른다.”</b><p>게시판의 예시를 확인할 정보가 없다.</p></article><article><small>유사도 상위 청크 3개 제공</small><b>BFS &nbsp; A → B → C → D<br>DFS &nbsp; A → B → D → C</b><p>원문의 방문 순서와 일치했다.</p></article></div>
+<aside>Gemini 3.5 Flash-Lite · 온도 0 · 동일 지시문 · 한 질문에 대한 실측 결과</aside>
+</section>
+<section hidden>
+<small>04 / MCP 비교 실험</small><h2>같은 글을 읽는데 <em>왜 MCP를 쓸까?</em></h2>
+<div class="grid comparison">
+  <article>
+    <small>MCP 미사용 · API 직접 호출</small>
+    <b>Agent가 게시판 API를 호출</b>
+    <p><strong>장점</strong>한 곳에서만 쓰면 연결이 간단하고 오류를 추적하기 쉽다.</p>
+    <p><strong>단점</strong>여러 앱이 각각 연동하면 API 주소가 바뀔 때 앱마다 수정해야 한다.</p>
+  </article>
+  <article>
+    <small>MCP 사용 · 도구 호출</small>
+    <b>MCP 서버가 게시판 API를 호출</b>
+    <p><strong>장점</strong>여러 MCP 클라이언트가 같은 글 조회 도구를 찾아 재사용할 수 있다.</p>
+    <p><strong>단점</strong>서버에 도구를 정의하고 Agent와 서버 사이의 연결 오류도 처리해야 한다.</p>
+  </article>
+</div>
+<p>두 방식으로 같은 글을 조회한 결과, 본문과 댓글까지 일치했다.</p>
+</section>
+<section hidden>
+<small>05 / Agent 통합 시연</small><h2>제목은 비슷해도 질문이 같을까?</h2>
+<p>초안 · 프로세스와 스레드를 공부했는데 문맥 교환 비용이 헷갈립니다.</p>
+<div class="grid"><article><code>search_posts</code><b>관련 글 찾기</b>스레드 전환 비용을 언급한 글을 포함해 후보 3편을 찾았다.</article>
+<article><code>get_post × 3</code><b>내용 비교</b>기존 글은 스레드의 정의를, 초안은 문맥 교환 비용을 묻고 있다.</article>
+<article><code>suggest_tags</code><b>새 질문 제안</b>운영체제, 프로세스, 스레드 등 추천 태그를 작성자가 선택한다.</article></div>
+<aside>글쓰기 → AI로 초안 점검 → 관련 글과 실행 내역 확인 → 추천 제목 적용 또는 복원 → 직접 저장</aside>
+</section>
+<section hidden>
+<small>06 / 배운 점과 한계</small><h2>왜 8~9월 리포트에 11월 글이 나왔을까?</h2>
+<div class="grid"><article><small>발견한 문제</small><b>본문에 있던 9월 링크</b>의미 검색으로 고른 11월 글에 9월 자료가 언급돼 있었다.</article>
+<article><small>바꾼 처리 방식</small><b>날짜로 먼저 집계</b>한국 시간 기준으로 기간을 정하고, 같은 글에서 같은 태그를 한 번만 센다.</article>
+<article><small>다시 확인한 결과</small><b>8~9월 15편</b>집계 대상 전체를 상단에 표시하고 각 날짜를 원문과 대조할 수 있다.</article></div>
+<p>다음 과제는 검색 속도와 정확도를 함께 측정하고, 색인 실패 시 자동 복구하는 것이다.</p>
+</section>
+<footer><span aria-live="polite"></span><button>← 이전</button><button>다음 →</button></footer>
+</main>
+<script>
+const slides=[...document.querySelectorAll('section')], [prev,next]=document.querySelectorAll('button');
+let index=0;
+function show(i){
+  index=Math.min(slides.length-1,Math.max(0,i));
+  slides.forEach((slide,n)=>slide.hidden=n!==index);
+  document.querySelector('footer span').textContent=(index+1)+' / '+slides.length;
+  prev.disabled=index===0;
+  next.disabled=index===slides.length-1;
+  window.scrollTo(0,0);
+}
+prev.onclick=()=>show(index-1);
+next.onclick=()=>show(index+1);
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight')show(index+1);
+  if(e.key==='ArrowLeft')show(index-1);
+});
+show(0);
+</script>
+</html>

@@ -1,4 +1,7 @@
 from math import sqrt
+import re
+
+MODEL = "gemini-embedding-2"
 
 # 적재 스크립트와 Flask의 검색 API가 함께 쓰는 도우미 함수들이다.
 def build_search_text(post):
@@ -16,11 +19,28 @@ def build_search_text(post):
 
     return "\n\n".join(sections)
 
+def paragraphs(text, limit):
+    if limit < 1:
+        raise ValueError("청크 크기는 양수여야 합니다.")
+    for part in text.replace("\r\n", "\n").split("\n\n"):
+        part = part.strip()
+        while len(part) > limit:
+            # 끝에 가까운 문장 경계부터 찾고, 없으면 공백 또는 글자 수로 자른다.
+            window = part[:limit + 1]
+            end = max((m.start() for m in re.finditer(r"(?<=[.!?。！？])\s", window)), default=0)
+            if not end:
+                end = max((m.start() for m in re.finditer(r"\s", window)), default=limit)
+            yield part[:end].strip()
+            part = part[end:].lstrip()
+        if part:
+            yield part
+
+
 def split_into_chunks(text, target_chars=300):
     chunks = []
     current_chunk = ""
 
-    for paragraph in text.split("\n\n"):
+    for paragraph in paragraphs(text, target_chars):
         paragraph = paragraph.strip()
         if not paragraph:
             continue
@@ -48,22 +68,30 @@ def cosine_similarity(left, right):
     right_length = sqrt(sum(value * value for value in right))
     return dot_product / (left_length * right_length)
 
-
-def find_relevant_chunks(question, gemini, collection, top_k=3):
+def find_relevant_chunks(question, gemini, collection, top_k=3, *, post_ids=None, trace=None):
     # 적재할 때와 같은 임베딩 모델로 질문을 벡터로 바꾼다.
-    model = "gemini-embedding-2"
+    model = MODEL
     result = gemini.models.embed_content(
         model=model,
         contents=f"task: question answering | query: {question}",
     )
     question_vector = result.embeddings[0].values
+    if trace is not None:
+        trace.append(f"질문 임베딩 · {model} ({len(question_vector)}차원)")
 
     # MongoDB에서 같은 모델의 청크를 읽고, 파이썬에서 유사도를 직접 계산한다.
+    filters = {"embedding_model": model}
+    if post_ids is not None:
+        filters["post_id"] = {"$in": post_ids}
+
     ranked = []
-    for chunk in collection.find({"embedding_model": model}):
+    for chunk in collection.find(filters):
         score = cosine_similarity(question_vector, chunk["embedding"])
         ranked.append((score, chunk))
 
     # 호출한 쪽에서 원문과 출처 정보도 쓸 수 있도록 점수와 청크를 함께 돌려준다.
     ranked.sort(key=lambda item: item[0], reverse=True)
+    if trace is not None:
+        trace.append(f"코사인 유사도 비교 · 청크 {len(ranked)}개")
+        trace.append(f"상위 청크 {len(ranked[:top_k])}개 선택")
     return ranked[:top_k]
