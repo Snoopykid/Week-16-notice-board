@@ -9,7 +9,9 @@ import pytest
 
 from test_board import app  # noqa: F401  (pytest fixture)
 
-BASE_COMMIT = '333a921'  # 설계 승인 시점. 템플릿·board.js는 여기서 바뀌면 안 된다.
+BASE_COMMIT = '333a921'  # 설계 승인 시점. 템플릿·board.js는 3-1절이 허용한 이동 말고는 바뀌면 안 된다.
+COMPARE_TEMPLATE = 'templates/rag_compare.html'
+CELLS_LINE = '<div id="compare-cells" class="feature-grid"></div>'
 CSS = Path('static/board.css').read_text(encoding='utf-8')
 TOKENS = {'--bg': '#ffffff', '--surface': '#fafaf9', '--text': '#1f2328', '--muted': '#6b7280',
           '--line': '#e5e7eb', '--accent': '#2f6b4f', '--accent-soft': '#eef5f0', '--danger': '#b42318'}
@@ -49,11 +51,23 @@ def rules(css):
     return re.findall(r'([^{}]+)\{([^{}]*)\}', css)
 
 
-def test_templates_and_board_js_unchanged():
-    result = subprocess.run(['git', 'diff', '--stat', BASE_COMMIT, '--', 'templates', 'static/board.js'],
-                            capture_output=True, encoding='utf-8')
+def git(*args):
+    result = subprocess.run(['git', *args], capture_output=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
-    assert result.stdout == ''
+    return result.stdout
+
+
+def test_templates_and_board_js_unchanged_except_compare_cells_move():
+    # 3-1절: rag_compare.html에서 #compare-cells를 <section id="compare-results" hidden> 바로 뒤로 옮기는 것만 허용
+    assert git('diff', '--stat', BASE_COMMIT, '--', 'templates', f':!{COMPARE_TEMPLATE}', 'static/board.js') == ''
+    expected = [line.strip() for line in git('show', f'{BASE_COMMIT}:{COMPARE_TEMPLATE}').splitlines() if line.strip()]
+    expected.remove(CELLS_LINE)
+    section_end = expected.index('</section>')
+    assert expected[section_end - 3:section_end] == [
+        '<section id="compare-results" hidden>', '<h2>검색된 게시판 근거</h2>', '<div id="compare-evidence"></div>']
+    expected.insert(section_end + 1, CELLS_LINE)
+    actual = [line.strip() for line in Path(COMPARE_TEMPLATE).read_text(encoding='utf-8').splitlines() if line.strip()]
+    assert actual == expected  # 들여쓰기·빈 줄 말고는 이동 외 변경 없음
 
 
 def test_css_defines_design_tokens_once():
@@ -192,6 +206,7 @@ def cell(model, use_rag):
 
 
 ORDERED = [cell('gpt', True), cell('gpt', False), cell('gemini', True), cell('gemini', False)]
+SLOTS = ['gpt:true', 'gpt:false', 'gemini:true', 'gemini:false']  # data-slot 값 = <model>:<rag>
 COMPARE = {'intent': 'semantic_search', 'notice': None,
            'evidence': [{'post_id': '7', 'revision': 1, 'chunk_no': 0, 'scope': 'full', 'title': 'BFS'}]}
 
@@ -214,6 +229,53 @@ def wait_pending(page, pending):
     raise AssertionError('비교 요청이 서버로 가지 않았다')
 
 
+def expect_empty_cards(page):
+    """첫 화면 빈 카드 4개: 순서·data-slot·제목만, aria-busy·.cell-placeholder·안내 문구 없음."""
+    from playwright.sync_api import expect
+
+    panels = page.locator('#compare-cells article')
+    expect(panels).to_have_count(4)
+    expect(page.locator('#compare-cells [aria-busy]')).to_have_count(0)
+    expect(page.locator('#compare-cells .cell-placeholder')).to_have_count(0)
+    for index, (heading, slot) in enumerate(zip(HEADINGS, SLOTS)):
+        panel = panels.nth(index)
+        expect(panel).to_have_attribute('data-slot', slot)
+        expect(panel).to_be_visible()
+        expect(panel.get_by_role('heading')).to_have_text(heading)
+        expect(panel).not_to_have_class(re.compile(r'(^|\s)cell-placeholder(\s|$)'))
+        assert panel.evaluate('el => [...el.children].map(child => child.tagName)') == ['H3']  # 제목만
+        expect(panel).to_have_text(heading)
+    return panels
+
+
+def expect_busy_cards(page):
+    from playwright.sync_api import expect
+
+    panels = page.locator('#compare-cells article')
+    expect(panels).to_have_count(4)
+    expect(page.locator('#compare-cells article[aria-busy="true"]')).to_have_count(4)
+    for index, (heading, slot) in enumerate(zip(HEADINGS, SLOTS)):
+        expect(panels.nth(index)).to_have_attribute('data-slot', slot)
+        expect(panels.nth(index).get_by_role('heading')).to_have_text(heading)
+        expect(panels.nth(index).locator('.cell-placeholder')).to_have_count(1)
+    return panels
+
+
+def mark_cards(page):
+    """카드 요소에 표시를 남겨, 같은 요소가 유지되는지(지우고 새로 만들지 않는지) 확인한다."""
+    page.locator('#compare-cells article').evaluate_all(
+        'els => els.forEach((el, i) => { el.dataset.testMark = String(i); })')
+
+
+def expect_same_cards(page):
+    from playwright.sync_api import expect
+
+    panels = page.locator('#compare-cells article')
+    expect(panels).to_have_count(4)
+    for index in range(4):
+        expect(panels.nth(index)).to_have_attribute('data-test-mark', str(index))
+
+
 def start_compare(page, question=QUESTION):
     page.goto('http://board.test/rag/compare')
     page.get_by_label('질문').fill(question)
@@ -225,33 +287,111 @@ def test_compare_shows_four_busy_placeholders_before_response(app):  # noqa: F81
 
     pending, requests = [], []
     with desktop_page(app, held_compare(pending, requests)) as page:
-        start_compare(page, '   ')  # 입력 검사 실패면 빈 카드도 요청도 없다
+        page.goto('http://board.test/rag/compare')
+        expect_empty_cards(page)  # 질문 전부터 빈 카드 4개, 근거 블록은 숨김
+        expect(page.locator('#compare-results')).to_be_hidden()
+        mark_cards(page)
+
+        page.get_by_label('질문').fill('   ')  # 입력 검사 실패면 빈 카드 그대로, 요청 없음
+        page.get_by_role('button', name='비교').click()
         expect(page.locator('#status')).to_have_text('질문을 1~1000자로 입력해 주세요.')
-        expect(page.locator('#compare-cells article')).to_have_count(0)
+        expect_empty_cards(page)
         expect(page.locator('#compare-results')).to_be_hidden()
 
         page.get_by_label('질문').fill(QUESTION)
         page.get_by_role('button', name='비교').click()
-        busy = page.locator('#compare-cells article[aria-busy="true"]')
-        expect(busy).to_have_count(4)
+        expect_busy_cards(page)  # 같은 카드가 찾는 중 상태로 바뀜
+        expect_same_cards(page)
         expect(page.locator('#compare-results')).to_be_visible()
         expect(page.locator('#compare-evidence')).to_contain_text('근거 찾는 중')
-        for index, heading in enumerate(HEADINGS):
-            expect(busy.nth(index).get_by_role('heading')).to_have_text(heading)
-        expect(page.locator('#compare-cells article.cell-placeholder, #compare-cells article:has(.cell-placeholder)')
-               ).to_have_count(4)
-        page.locator('#compare-cells article').evaluate_all(
-            'els => els.forEach((el, i) => { el.dataset.slot = String(i); })')
 
         wait_pending(page, pending).fulfill(json={**COMPARE, 'cells': ORDERED})
         panels = page.locator('#compare-cells article')
-        expect(panels).to_have_count(4)
-        expect(page.locator('#compare-cells [aria-busy="true"]')).to_have_count(0)
+        expect(page.locator('#compare-cells [aria-busy]')).to_have_count(0)
         expect(page.locator('#compare-cells article .cell-placeholder')).to_have_count(0)
-        for index, item in enumerate(ORDERED):
-            expect(panels.nth(index)).to_have_attribute('data-slot', str(index))  # 같은 카드를 그 자리에서 채움
+        expect_same_cards(page)  # 같은 카드를 그 자리에서 채움
+        for index, (slot, item) in enumerate(zip(SLOTS, ORDERED)):
+            expect(panels.nth(index)).to_have_attribute('data-slot', slot)
             expect(panels.nth(index)).to_contain_text(item['answer'])
         assert requests == [{'question': QUESTION}]  # API 호출 형식 그대로
+
+
+def test_compare_partial_cells_reset_missing_slots_to_empty(app):  # noqa: F811
+    from playwright.sync_api import expect
+
+    pending = []
+    with desktop_page(app, held_compare(pending, [])) as page:
+        start_compare(page)
+        expect_busy_cards(page)
+        mark_cards(page)
+        wait_pending(page, pending).fulfill(json={**COMPARE, 'cells': [ORDERED[3], ORDERED[0]]})
+        panels = page.locator('#compare-cells article')
+        expect(panels.nth(0)).to_contain_text(ORDERED[0]['answer'])
+        expect(panels.nth(3)).to_contain_text(ORDERED[3]['answer'])
+        expect_same_cards(page)  # 응답에 없는 칸도 지우지 않음
+        expect(page.locator('#compare-cells [aria-busy]')).to_have_count(0)
+        expect(page.locator('#compare-cells .cell-placeholder')).to_have_count(0)
+        for index in (1, 2):  # 응답에 없는 칸은 첫 화면 빈 카드로
+            panel = panels.nth(index)
+            expect(panel).to_have_attribute('data-slot', SLOTS[index])
+            expect(panel).to_have_text(HEADINGS[index])
+            assert panel.evaluate('el => [...el.children].map(child => child.tagName)') == ['H3']
+        expect(page.locator('#compare-results')).to_be_visible()
+        expect(page.get_by_role('button', name='비교')).to_be_enabled()
+
+
+@pytest.mark.parametrize('question', ['', '   ', 'a' * 1001], ids=['empty', 'spaces', 'over_1000'])
+@pytest.mark.parametrize('after_result', [False, True], ids=['first_screen', 'after_result'])
+def test_compare_invalid_input_keeps_empty_cards(app, question, after_result):  # noqa: F811
+    from playwright.sync_api import expect
+
+    pending, requests = [], []
+    with desktop_page(app, held_compare(pending, requests)) as page:
+        page.goto('http://board.test/rag/compare')
+        expect_empty_cards(page)
+        if after_result:
+            page.get_by_label('질문').fill(QUESTION)
+            page.get_by_role('button', name='비교').click()
+            wait_pending(page, pending).fulfill(json={**COMPARE, 'cells': ORDERED})
+            expect(page.locator('#compare-cells article').nth(0)).to_contain_text(ORDERED[0]['answer'])
+            expect(page.locator('#compare-results')).to_be_visible()
+        mark_cards(page)
+        page.get_by_label('질문').fill(question)
+        page.get_by_role('button', name='비교').click()
+        expect(page.locator('#status')).to_have_text('질문을 1~1000자로 입력해 주세요.')
+        expect_empty_cards(page)  # 이전 결과가 있었어도 첫 화면 빈 카드로
+        expect_same_cards(page)
+        expect(page.locator('#compare-results')).to_be_hidden()
+        expect(page.get_by_role('button', name='비교')).to_be_enabled()
+        page.wait_for_timeout(200)
+        assert len(requests) == int(after_result)  # 입력 검사 실패는 요청하지 않음
+
+
+def test_compare_again_turns_filled_cards_busy(app):  # noqa: F811
+    from playwright.sync_api import expect
+
+    pending = []
+    with desktop_page(app, held_compare(pending, [])) as page:
+        start_compare(page)
+        wait_pending(page, pending).fulfill(json={**COMPARE, 'cells': ORDERED})
+        panels = page.locator('#compare-cells article')
+        expect(panels.nth(0)).to_contain_text(ORDERED[0]['answer'])
+        mark_cards(page)
+
+        page.get_by_role('button', name='비교').click()
+        expect_busy_cards(page)  # 채운 카드가 지워지지 않고 다시 찾는 중으로
+        expect_same_cards(page)
+        for index, item in enumerate(ORDERED):
+            expect(panels.nth(index)).not_to_contain_text(item['answer'])
+            expect(panels.nth(index)).not_to_contain_text(item['model_name'])
+        expect(page.locator('#compare-evidence')).to_contain_text('근거 찾는 중')
+
+        refreshed = [{**item, 'answer': f'{item["answer"]}-2'} for item in ORDERED]
+        wait_pending(page, pending).fulfill(json={**COMPARE, 'cells': refreshed})
+        expect(page.locator('#compare-cells [aria-busy]')).to_have_count(0)
+        expect_same_cards(page)
+        for index, item in enumerate(refreshed):
+            expect(panels.nth(index)).to_contain_text(item['answer'])
 
 
 def test_compare_fills_cells_by_model_and_rag_not_order(app):  # noqa: F811
@@ -282,11 +422,13 @@ def test_compare_clarify_removes_placeholders(app):  # noqa: F811
     pending = []
     with desktop_page(app, held_compare(pending, [])) as page:
         start_compare(page)
-        expect(page.locator('#compare-cells article[aria-busy="true"]')).to_have_count(4)
+        expect_busy_cards(page)
+        mark_cards(page)
         wait_pending(page, pending).fulfill(
             json={'intent': 'clarify', 'notice': 'NOTICE-FIXTURE', 'evidence': [], 'cells': []})
         expect(page.locator('#status')).to_have_text('NOTICE-FIXTURE')
-        expect(page.locator('#compare-cells article')).to_have_count(0)
+        expect_empty_cards(page)  # 빈 카드 4개로 되돌아감
+        expect_same_cards(page)
         expect(page.locator('#compare-results')).to_be_hidden()
         expect(page.get_by_role('button', name='비교')).to_be_enabled()
 
@@ -298,7 +440,8 @@ def test_compare_failure_removes_placeholders(app, failure):  # noqa: F811
     pending = []
     with desktop_page(app, held_compare(pending, [])) as page:
         start_compare(page)
-        expect(page.locator('#compare-cells article[aria-busy="true"]')).to_have_count(4)
+        expect_busy_cards(page)
+        mark_cards(page)
         route = wait_pending(page, pending)
         if failure == 'server_503':
             route.fulfill(status=503, json={'error': {'code': 'model_unavailable', 'message': 'FAIL-FIXTURE'}})
@@ -306,6 +449,7 @@ def test_compare_failure_removes_placeholders(app, failure):  # noqa: F811
         else:
             route.abort('failed')
             expect(page.locator('#status')).not_to_have_text(re.compile(r'^$|비교 중'))
-        expect(page.locator('#compare-cells article')).to_have_count(0)
+        expect_empty_cards(page)  # 빈 카드 4개로 되돌아감
+        expect_same_cards(page)
         expect(page.locator('#compare-results')).to_be_hidden()
         expect(page.get_by_role('button', name='비교')).to_be_enabled()
