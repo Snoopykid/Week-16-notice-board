@@ -47,6 +47,14 @@ def completion(content):
     return SimpleNamespace(choices=[SimpleNamespace(finish_reason='stop', index=0, message=message)])
 
 
+def summary_points(provider):
+    return [f'{provider} 핵심 {index}' for index in (1, 2, 3)]
+
+
+def summary_list(provider):
+    return '\n'.join(f'- {point}' for point in summary_points(provider))
+
+
 def message_text(kwargs):
     return '\n'.join(str(item.get('content')) for item in kwargs.get('messages', []))
 
@@ -58,6 +66,9 @@ def providers(monkeypatch):
     state = SimpleNamespace(calls=[], factory_calls=[], queries=[], ids=[], respond=None)
 
     def default(provider, rag_cell, kwargs):
+        if 'points' in str(kwargs['messages'][0]['content']):  # 요약 칸은 지시대로 points 배열을 낸다.
+            return completion(json.dumps({'points': summary_points(provider), 'source_ids': ['99', *state.ids],
+                                          'insufficient_evidence': False}, ensure_ascii=False))
         return completion(json.dumps({'answer': f'{provider} answer', 'source_ids': ['99', *state.ids],
                                       'insufficient_evidence': False}))
 
@@ -265,6 +276,8 @@ def test_numbered_post_uses_only_that_post(app, models, question):
     for (model, rag_cell), cell in cells(response.json).items():
         assert_ok(cell)
         assert [source['post_id'] for source in cell['sources']] == (['7'] if rag_cell else [])
+        # summary-list 명세: 번호 요약 비교도 RAG 칸은 목록, 단독 칸은 기존 답이다.
+        assert cell['answer'] == (summary_list(model) if rag_cell else f'{model} answer')
     assert mcp_tools(app) == [('get_post', '7')]
 
 

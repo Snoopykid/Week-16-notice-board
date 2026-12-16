@@ -112,7 +112,7 @@ def create_app(config=None):
         if not isinstance(model, str) or model not in CHAT_PROVIDERS or type(use_rag) is not bool:
             raise BoardError('invalid_input', '모델과 RAG 사용 여부를 확인해 주세요.')
         hits = rag.read_compare_evidence(data.get('evidence')) if use_rag else []
-        cell = rag.compare_cell(question, model, use_rag, hits)
+        cell = rag.compare_cell(question, model, use_rag, hits, summary=use_rag and data.get('intent') == 'summary')
         rag.check_compare_revisions(hits)
         return jsonify(cell=cell)
 

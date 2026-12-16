@@ -193,14 +193,14 @@ class Board:
         return [{'id': '7', 'title': 'Fixture'}]
 
 def generate(prompt, data, **kwargs):
-    return {'body_summary': data.get('body'), 'comments_summary': ', '.join(data['comments']) or None}
+    return {'body_points': [data['body']] if data.get('body') else None, 'comments_summary': ', '.join(data['comments']) or None}
 
 board_mcp.generate_json = generate
 board_mcp.create_server(Board()).run()
 ''']
     detail = client.post('/api/agent/run', json={'mode': 'summary', 'post_id': '7'}).json
     thread = mcp.thread
-    assert detail['summary']['body_summary'] == 'BODY' and detail['summary']['comments_summary'] == 'OPINION'
+    assert detail['summary']['body_summary'] == '- BODY' and detail['summary']['comments_summary'] == 'OPINION'
     assert detail['summary']['scope'] == 'full'
     monkeypatch.setattr(chat_agent, 'select_tool', lambda message: ('summarize_thread', {
         'post_id': '7' if '#post/7' in message else '8', 'scope': 'comments'}))
