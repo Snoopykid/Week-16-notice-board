@@ -24,6 +24,7 @@ Python 3.11 이상, Node.js 20.19 이상(20.x) 또는 22.12 이상, Docker와 Co
 ### 처음 한 번
 
 ```powershell
+# powershell
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 Push-Location frontend
@@ -66,7 +67,7 @@ docker compose up -d --wait
 
 | `config.toml` 항목 | 기본값 | 용도 |
 | --- | --- | --- |
-| `db.enabled` | `true` | Compose로 DB를 기동합니다. `false`이면 가동 중인 DB를 사용합니다. |
+| `db.enabled` | `true` | Compose로 DB를 기동합니다. `false`면 가동 중인 DB를 사용합니다. |
 | `db.stop_on_exit` | `false` | Compose로 기동한 DB를 종료 시 정지할지 지정합니다. |
 | `backend.host` | `127.0.0.1` | Flask 호스트 |
 | `backend.port` | `5000` | Flask 포트와 Vite 프록시 대상 포트 |
@@ -93,8 +94,6 @@ npm run dev
 
 ## 웹 화면 설명
 
-| 화면 | 할 수 있는 일 |
-| --- | --- |
 ### 캘린더 : 서울 시간 기준으로 일정을 등록하고 확인할 수 있습니다.
 ### AI 도우미 : 전체, 또는 선택한 목표에 대해 챗봇에게 질문할 수 있습니다.
 
@@ -108,7 +107,7 @@ npm run dev
 
 ---
 
-### 활동 시간 : 요일별 활동 시간대를 설정합니다. 목표별 설정이 없으면 기본 활동 시간을 사용합니다. 
+### 활동 시간 : 요일별 활동 시간대를 설정합니다. 목표별 설정이 없으면 기본 활동 시간을 사용합니다.
 
 ![alt text](image-2.png)
 ---
@@ -154,6 +153,7 @@ npm run dev
 | GET | `/api/conversations` | `goal_id` 또는 `scope=global` 범위의 대화 목록 조회 |
 | POST | `/api/conversations` | 목표 또는 전체 범위 대화 생성 |
 | GET | `/api/conversations/<uuid:conversation_id>/messages` | 대화 메시지 조회. `event_draft_saved_event_id`로 약속 초안의 저장 여부 확인 |
+| DELETE | `/api/conversations/<uuid:conversation_id>` | 대화와 그 메시지·실행 기록 삭제. 저장한 일정과 계획 초안은 남김 |
 | POST | `/api/agent/run` | 지정 유형 또는 `auto`로 AI 요청 실행. 응답의 `message`에 `event_draft_saved_event_id` 포함 |
 | POST | `/api/rag/ask` | 같은 Agent를 `ask` 유형으로 실행 |
 | GET | `/api/plan-proposals/<uuid:proposal_id>` | 계획 초안 조회 |
@@ -168,8 +168,8 @@ npm run dev
 | `tasks`, `task_dependencies`, `events` | 목표의 준비 작업에 같은 목표 내 선행 작업을 연결합니다. 작업 하나를 여러 준비 구간으로 배치할 수 있으며 일반 약속의 목표·작업 ID는 비어 있습니다. |
 | `availability_settings`, `availability_windows` | 기본 또는 목표별 설정에 요일별 활동 구간을 연결합니다. |
 | `knowledge_sources`, `chunks` | 목표 본문·메모·파일을 각각 출처로 관리합니다. 출처에 속한 조각에는 텍스트, 페이지 번호, 버전, 벡터가 있습니다. |
-| `conversations`, `messages` | 목표 또는 전체 범위의 대화에 요청·응답과 인용·사용 도구·경고, 약속 초안의 저장 일정 ID를 기록합니다. |
-| `agent_runs`, `agent_steps` | 실행 이력에서 요청·응답 메시지를 참조하고 모델 및 도구 호출 단계의 소요 시간과 상태를 기록합니다. |
+| `conversations`, `messages` | 목표 또는 전체 범위의 대화에 요청·응답과 인용·사용 도구·경고, 약속 초안의 저장 일정 ID를 기록합니다. 메시지는 90일 동안 보관하고, 새 AI 요청 때 지난 메시지를 지웁니다. |
+| `agent_runs`, `agent_steps` | 실행 이력에서 요청·응답 메시지를 참조하고 모델 및 도구 호출 단계의 소요 시간과 상태를 기록합니다. 질문 메시지가 지워지면 함께 지워집니다. |
 | `plan_proposals` | 목표와 Agent 실행에 연결한 초안의 작업·배치·기준 버전·만료 시각을 저장합니다. |
 | `file_deletions` | DB에서 연결을 제거한 로컬 원본을 정리하는 대기열입니다. |
 
