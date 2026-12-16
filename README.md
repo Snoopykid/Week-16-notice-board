@@ -2,7 +2,7 @@
 
 ## 프로젝트 소개
 
-정글 학습 내용을 글과 댓글로 남기고, 게시판 근거로 질문에 답하는 AI 도우미를 함께 쓰는 로컬 데모이다. 글과 댓글을 요약하고, 새 글의 중복 가능성을 점검해 제목·태그를 추천한다. RAG 비교 화면에서는 같은 질문을 GPT와 Gemini에 근거 제공 여부를 바꿔 보낼 수 있다. 댓글과 주차·개념 태그가 포함된 한국어 예시 글 32개를 제공한다.
+정글 학습 내용을 글과 댓글로 남기고, 게시판 근거로 질문에 답하는 AI 도우미를 함께 쓰는 로컬 데모이다. 글과 댓글을 핵심 목록으로 요약하고, 글 번호 없이 주제로 요약을 부탁하면 가장 관련 높은 글 하나를 찾아 요약한다. 새 글의 중복 가능성을 점검해 제목·태그를 추천한다. RAG 비교 화면에서는 같은 질문을 GPT와 Gemini에 근거 제공 여부를 바꿔 보낼 수 있다. 댓글과 주차·개념 태그가 포함된 한국어 예시 글 32개를 제공한다.
 
 ## 사용 기술
 
@@ -55,11 +55,11 @@ $env:BOARD_TEST_MONGODB_URI = 'mongodb://127.0.0.1:27018'
 
 | 화면 | 주소 | 하는 일 |
 | --- | --- | --- |
-| 글 목록 | `/` | 최신순 학습 글 목록. 상단에 글쓰기, RAG 비교, 실행 로그 링크 |
-| 글 상세 | `/#post/<id>` | 본문과 댓글 보기, 댓글 작성·수정·삭제, 글 수정·삭제, **AI 요약**(본문+댓글) |
+| 글 목록 | `/` | 최신순 학습 글 목록(한 줄에 글 하나씩 놓는 가로 카드). 상단에 글쓰기, RAG 비교, 실행 로그 링크 |
+| 글 상세 | `/#post/<id>` | 본문과 댓글 보기, 댓글 작성·수정·삭제, 글 수정·삭제, **AI 요약**(본문 핵심 목록+댓글 요약) |
 | 글쓰기·수정 | `/#write`, `/#edit/<id>` | 제목·본문·태그 입력, **AI로 점검**(중복 판단, 관련 글, 추천 제목·태그와 적용 버튼) |
-| AI 도우미 | 오른쪽 아래 패널 | 게시판 질문, 글 검색, 중복 확인, 제목·태그 추천, 글·댓글 요약을 한 입력창에서 요청 |
-| RAG 비교 | `/rag/compare` | 질문 한 번으로 GPT+RAG, GPT 단독, Gemini+RAG, Gemini 단독 네 칸을 나란히 표시. 실패한 칸만 다시 시도 |
+| AI 도우미 | 오른쪽 아래 패널 | 게시판 질문, 글 검색, 중복 확인, 제목·태그 추천, 글·댓글 요약, 주제 요약을 한 입력창에서 요청 |
+| RAG 비교 | `/rag/compare` | 질문 한 번으로 GPT+RAG, GPT 단독, Gemini+RAG, Gemini 단독 네 칸을 나란히 표시. 질문 전에도 빈 카드 4개를 보이고 요청 중에는 찾는 중 상태로 바꿈. 실패한 칸만 다시 시도 |
 | 실행 로그 | `/logs` | 에이전트 실행 목록(상태 필터)과 실행별 에이전트·MCP 호출 기록. 로컬 접속(`127.0.0.1`, `::1`)에서만 열림 |
 
 ## API 목록
@@ -77,7 +77,7 @@ $env:BOARD_TEST_MONGODB_URI = 'mongodb://127.0.0.1:27018'
 | `POST /api/rag/ask` | 게시판 근거 답변 `{question}` → `{answer, sources, insufficient_evidence}` |
 | `POST /api/agent/run` | 에이전트 실행. `mode`가 `chat`(`message`), `summary`(`post_id`), `draft`(`title`, `body`, `post_id?`) |
 | `POST /api/rag/compare` | RAG 비교 `{question}` → `{intent, notice, evidence, cells}` |
-| `POST /api/rag/compare/cell` | 한 칸 재시도 `{question, model, rag, evidence}` → `{cell}` |
+| `POST /api/rag/compare/cell` | 한 칸 재시도 `{question, model, rag, evidence, intent?}` → `{cell}`. `intent`가 `summary`이면 RAG 칸을 요약 목록으로 답함 |
 | `GET /rag/compare`, `GET /logs` | 비교 화면, 실행 로그 화면(HTML) |
 
 오류는 `{error: {code, message}}` 형식이다. 주요 상태 코드는 입력 오류 400, 글 없음 404, 비교 근거 변경 409, DB 오류 500, 모델 오류 503이다.
@@ -103,7 +103,7 @@ MongoDB 컬렉션 다섯 개를 쓴다. `posts`와 `counters`에는 스키마 �
 2. **임베딩 갱신**(`RAG._refresh`): 검색 시 글의 revision이나 색인 설정이 달라진 글의 임베딩을 갱신한다(`text-embedding-3-small`, 1536차원). 배치당 최대 128청크·256 KiB로 묶고, 읽은 revision이 그대로일 때만 저장한다.
 3. **검색**(`RAG.retrieve`): 질문 벡터와 모든 유효 청크의 코사인 유사도를 Python에서 정확히 계산해 상위 4개를 고른다. 약 32개 글 규모라 전수 비교로 충분하다.
 4. **답변**(`RAG.answer_from_hits`): 청크를 인용 데이터로 넘기고 GPT가 `answer`, `source_ids`, `insufficient_evidence`를 JSON으로 돌려준다. 실제로 넘긴 글에 있는 출처만 남기고, 근거가 부족하거나 답이 비면 "충분한 근거를 찾지 못했습니다"로 바꾼다. 답변 직전에 근거 글의 revision이 바뀌었으면 다시 질문하라고 안내한다.
-5. **RAG 비교**: AI 도우미와 같은 도구 선택으로 근거를 한 번 모은다. 게시글 번호가 있으면 지정한 글과 범위를 읽고, 일반 질문은 의미 검색 결과를 쓴다. 키워드·태그 검색과 초안 요청은 각각 목록 검색과 관련 글 조회로 근거를 모은다. 같은 근거로 GPT와 Gemini를 각각 근거 있음·없음으로 호출한다.
+5. **RAG 비교**: AI 도우미와 같은 도구 선택으로 근거를 한 번 모은다. 게시글 번호가 있으면 지정한 글과 범위를 읽고, 일반 질문은 의미 검색 결과를 쓴다. 키워드·태그 검색과 초안 요청은 각각 목록 검색과 관련 글 조회로 근거를 모은다. 주제 요약 요청은 의미 검색 맨 위 글 하나(점수 0.3 이상)를 근거로 쓰고, 그런 글이 없으면 두 RAG 칸에 "관련된 게시글을 찾지 못했습니다."를 보인다. 같은 근거로 GPT와 Gemini를 각각 근거 있음·없음으로 호출한다. 요약 요청(intent `summary`)이면 근거를 쓰는 두 칸은 핵심 3~5개를 한 줄씩 쓴 목록으로 답한다.
 
 ## MCP tool 목록
 
@@ -114,19 +114,20 @@ Flask가 처음 필요할 때 MCP 서버(`board_mcp.py`)를 stdio로 띄우고 �
 | `get_post` | `post_id` | 글(id, title, body, tags, revision)과 댓글 본문 목록 |
 | `search_posts` | `keyword`, `tag`, `date_from`, `date_to`(하나 이상) | 조건에 맞는 글 최대 10개. 날짜는 UTC, 종료일 제외 |
 | `suggest_tags` | `title`, `body` | GPT가 고른 태그 최대 8개(각 24자) |
-| `summarize_thread` | `post_id`, `scope`(`full`/`comments`) | 본문·댓글 요약, 댓글 수, 출처 |
+| `summarize_thread` | `post_id`, `scope`(`full`/`comments`) | 본문 핵심 1~5줄 목록(`- 항목`, 프롬프트는 3~5개 요청), 댓글 요약, 댓글 수, 출처 |
 
 실패하면 예외 대신 `{error: <code>}`를 돌려준다.
 
 ## Agent 처리 흐름
 
 - **AI 도우미 채팅**(`chat_agent.run_chat`)
-  1. 도구 선택: "7번 글 댓글 요약"처럼 정해진 형식은 규칙으로, 나머지는 LangChain이 GPT에게 도구 하나를 고르게 한다(`semantic_search`, `search_posts`, `suggest_tags`, `check_duplicate`, `summarize_thread`, `clarify`).
+  1. 도구 선택: "7번 글 댓글 요약"처럼 정해진 형식은 규칙으로, 나머지는 LangChain이 GPT에게 도구 하나를 고르게 한다(`semantic_search`, `search_posts`, `suggest_tags`, `check_duplicate`, `summarize_thread`, `summarize_topic`, `clarify`).
   2. 실행: 고른 도구에 따라 RAG 검색이나 MCP 도구를 부르고 GPT로 답을 만든다. 정보가 빠졌거나 게시판과 무관하면 도구를 부르지 않고 다시 묻는다(`clarify`).
-  3. 제어: 검색과 MCP 호출을 합쳐 최대 6회, 전체 60초이다. 일시적 실패(시간 초과 등)만 같은 입력으로 한 번 재시도하고 `retry: true`로 기록한다.
-  4. 결과: 답변, 출처, 사용한 도구, 실패 이유를 돌려주고 `agent_runs`·`agent_tool_calls`에 기록한다. 실패가 있으면 `partial`, 시간 초과면 `timed_out`이다.
+  3. 주제 요약: 글 번호·링크 없이 주제로 요약을 요청하면 `summarize_topic`을 고른다. 의미 검색 맨 위 글의 점수가 0.3 이상이면 그 글 하나를 MCP `summarize_thread`(본문+댓글)로 요약하고, 아니면 출처 없이 "관련된 게시글을 찾지 못했습니다."로 답한다. "그 글 요약해줘"처럼 주제도 번호도 없으면 글 번호를 되묻는다.
+  4. 제어: 검색과 MCP 호출을 합쳐 최대 6회, 전체 60초이다. 일시적 실패(시간 초과 등)만 같은 입력으로 한 번 재시도하고 `retry: true`로 기록한다.
+  5. 결과: 답변, 출처, 사용한 도구, 실패 이유를 돌려주고 `agent_runs`·`agent_tool_calls`에 기록한다. 실패가 있으면 `partial`, 시간 초과면 `timed_out`이다.
 - **AI로 점검**(`draft_agent.review_draft`): 고정 순서로 실행한다. 제목·본문으로 의미 검색 → 서로 다른 후보 글 최대 3개를 MCP `get_post`로 조회 → MCP `suggest_tags` → GPT가 중복 여부(높음/낮음/보류)와 개선 제목을 판단한다. 같은 6회·60초 제한을 공유한다.
-- **AI 요약**: 상세 화면 버튼은 `summary` 모드로 MCP `summarize_thread`(본문+댓글)를 부른다.
+- **AI 요약**: 상세 화면 버튼은 `summary` 모드로 MCP `summarize_thread`(본문+댓글)를 부른다. 본문 요약은 채팅 요약과 같은 핵심 목록 모양이다.
 
 ## 통합 시나리오 실행 결과
 
