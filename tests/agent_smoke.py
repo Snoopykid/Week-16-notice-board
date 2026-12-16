@@ -1,5 +1,8 @@
 """Day 5 real OpenAI and Chrome tests in a disposable PostgreSQL database."""
 
+import json
+from pathlib import Path
+import sys
 from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
@@ -43,7 +46,7 @@ def verify_limits():
             assert run["tools"] == ["search_posts"] and any(row["status"] == "blocked" for row in run["logs"])
 
 
-def chrome(post_id):
+def chrome(post_id, screenshot=None):
     base = "http://127.0.0.1:5128/"
     server = start_server()
     try:
@@ -69,6 +72,9 @@ def chrome(post_id):
                 assert conn.execute("SELECT count(*) AS n FROM posts").fetchone()["n"] == 1
             result.get_by_text("Agent 작업 기록", exact=True).click()
             expect(result.locator(".chat-logs li")).to_have_count(5)
+            if screenshot:
+                screenshot.parent.mkdir(parents=True, exist_ok=True)
+                result.screenshot(path=screenshot, animations="disabled")
             page.get_by_role("button", name="제목·태그 적용").click()
             page.get_by_role("button", name="게시글 저장").click()
             expect(page.locator("#summarize")).to_be_visible()
@@ -102,6 +108,13 @@ def chrome(post_id):
                 rows = conn.execute("SELECT intent, result FROM agent_runs ORDER BY id").fetchall()
                 assert len(rows) == 5 and len({row["intent"] for row in rows}) == 4
                 assert all(row["result"]["logs"] for row in rows)
+                for row in rows:
+                    result = row["result"]
+                    fields = ("answer", "title", "tags", "tools", "duplicate_risk",
+                              "recommendation", "used_source_ids")
+                    print(json.dumps({"intent": row["intent"],
+                                      **{key: result.get(key) for key in fields}},
+                                     ensure_ascii=False))
             browser.close()
             print("Agent Chrome: 5 cases, 4 intents, linked evidence, manual save and stored tool logs passed")
     finally:
@@ -112,4 +125,4 @@ def chrome(post_id):
 if __name__ == "__main__":
     verify_limits()
     with fixture_db() as identifier:
-        chrome(identifier)
+        chrome(identifier, Path(sys.argv[1]) if len(sys.argv) > 1 else None)

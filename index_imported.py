@@ -1,5 +1,6 @@
-"""Build and atomically publish the D index for imported posts and real comments."""
+"""Build and atomically publish the D index for imported or seed posts."""
 
+import argparse
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
@@ -18,7 +19,7 @@ SOURCE_QUERY = """
                  WHERE pt.post_id=p.id ORDER BY t.name) AS tags,
            COALESCE((SELECT jsonb_agg(jsonb_build_object('id',c.id,'body',c.body) ORDER BY c.id)
                      FROM comments c WHERE c.post_id=p.id), '[]'::jsonb) AS comments
-    FROM imported_posts i JOIN posts p ON p.id=i.post_id ORDER BY p.id
+    FROM posts p WHERE p.id IN (SELECT post_id FROM {source_table}) ORDER BY p.id
 """
 
 
@@ -41,22 +42,29 @@ def retry(function, *args):
             sleep(delay)
 
 
-def main():
+def main(*, seed=False):
+    source_table = "seed_records" if seed else "imported_posts"
+    label = "시드 글" if seed else "수집 글"
+    source_query = SOURCE_QUERY.format(source_table=source_table)
     config = index_config()
-    CACHE.parent.mkdir(exist_ok=True)
     with db() as conn:
-        posts = conn.execute(SOURCE_QUERY).fetchall()
+        if seed and not conn.execute("SELECT to_regclass('seed_records') AS name").fetchone()["name"]:
+            raise SystemExit("시드 게시글이 없습니다. 먼저 python seed.py를 실행해 주세요.")
+        posts = conn.execute(source_query).fetchall()
+        if not posts:
+            if seed:
+                raise SystemExit("시드 게시글이 없습니다. 먼저 python seed.py를 실행해 주세요.")
+            raise RuntimeError("수집 게시글이 없습니다.")
         published = conn.execute("SELECT content, embedding::text FROM rag_openai_chunks WHERE config=%s",
                                  (config,)).fetchall()
-    if not posts:
-        raise RuntimeError("수집 게시글이 없습니다.")
 
+    CACHE.parent.mkdir(exist_ok=True)
     with closing(sqlite3.connect(CACHE, timeout=30)) as cache:
         cache.execute("PRAGMA journal_mode=WAL")
         cache.execute("CREATE TABLE IF NOT EXISTS vectors(digest TEXT PRIMARY KEY,vector TEXT NOT NULL)")
         existing = {row["content"]: row["embedding"] for row in published}
         existing.update(dict(cache.execute("SELECT digest, vector FROM vectors")))
-        print(f"수집 글 {len(posts)}개, 실제 댓글 {sum(len(post['comments']) for post in posts)}개", flush=True)
+        print(f"{label} {len(posts)}개, 댓글 {sum(len(post['comments']) for post in posts)}개", flush=True)
         entries = []
         for post in posts:
             documents = openai_documents(post["title"], post["body"], post["tags"], post["comments"])
@@ -75,27 +83,29 @@ def main():
             print(f"임베딩 {first+len(batch)}/{len(missing)}", flush=True)
 
     with db() as conn, conn.cursor() as cursor:
-        cursor.execute("LOCK TABLE posts, comments, imported_posts, post_tags, tags IN SHARE MODE")
+        cursor.execute(f"LOCK TABLE posts, comments, {source_table}, post_tags, tags IN SHARE MODE")
         cursor.execute("LOCK TABLE rag_openai_chunks IN SHARE ROW EXCLUSIVE MODE")
-        if conn.execute(SOURCE_QUERY).fetchall() != posts:
+        if conn.execute(source_query).fetchall() != posts:
             raise RuntimeError("색인 중 원본이 변경됐습니다. 같은 명령을 재실행해 주세요.")
-        current = conn.execute("""
+        current = conn.execute(f"""
             SELECT c.post_id,c.content FROM rag_openai_chunks c
-            JOIN imported_posts i ON i.post_id=c.post_id
-            WHERE c.config=%s ORDER BY c.post_id,c.id
+            WHERE c.config=%s AND c.post_id IN (SELECT post_id FROM {source_table})
+            ORDER BY c.post_id,c.id
         """, (config,)).fetchall()
         if [(row["post_id"], row["content"]) for row in current] == entries:
-            print(f"D 색인 변경 없음: 수집 글 {len(posts)}개, 청크 {len(entries)}개", flush=True)
+            print(f"D 색인 변경 없음: {label} {len(posts)}개, 청크 {len(entries)}개", flush=True)
             return
-        cursor.execute("""DELETE FROM rag_openai_chunks WHERE config=%s
-                          AND post_id IN (SELECT post_id FROM imported_posts)""", (config,))
+        cursor.execute(f"""DELETE FROM rag_openai_chunks WHERE config=%s
+                           AND post_id IN (SELECT post_id FROM {source_table})""", (config,))
         cursor.executemany(
             "INSERT INTO rag_openai_chunks(post_id,config,content,embedding) VALUES (%s,%s,%s,%s::vector)",
             [(post_id, config, doc, existing[doc] if doc in existing else existing[keys[doc]])
              for post_id, doc in entries],
         )
-    print(f"D 색인 전환 완료: 수집 글 {len(posts)}개, 청크 {len(entries)}개", flush=True)
+    print(f"D 색인 전환 완료: {label} {len(posts)}개, 청크 {len(entries)}개", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed", action="store_true", help="index the posts created by seed.py")
+    main(seed=parser.parse_args().seed)
