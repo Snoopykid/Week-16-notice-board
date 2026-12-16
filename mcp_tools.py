@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app import db
+from board_db import db
 from board_queries import keyword_posts, read_post, similar_posts
 from llm import LLMError
 from openai_backend import embed_documents, generate_json, index_config

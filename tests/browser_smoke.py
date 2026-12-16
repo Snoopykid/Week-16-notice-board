@@ -17,7 +17,7 @@ try:
         page.wait_for_function("document.querySelectorAll('.row').length >= 30")
         page.locator(".row a").first.click()
         page.locator("#comment").wait_for()
-        assert page.get_by_role("button", name="AI 요약 · 준비 중").is_disabled()
+        assert page.get_by_role("button", name="AI 요약").is_enabled()
         page.set_viewport_size({"width": 390, "height": 844})
         page.get_by_role("button", name="메뉴 열기").click()
         assert page.locator("#sidebar").evaluate("(e) => e.classList.contains('open')")

@@ -15,7 +15,7 @@ from psycopg.conninfo import make_conninfo
 from werkzeug.serving import make_server
 
 from app import app
-import app as board
+import board_db as board
 import index_imported
 from rag_index import refresh_d_post
 

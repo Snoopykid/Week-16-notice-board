@@ -9,3 +9,8 @@
 .chat-logs{border-top:1px solid #e3e9e5;padding-top:12px;color:#4f6558}
 .chat-logs summary{cursor:pointer}.chat-logs li{margin-bottom:8px}.chat-logs p{overflow-wrap:anywhere}
 #chat-form textarea{min-height:90px;margin-bottom:10px}.chat-status{color:#4f6558}
+.agent-result{margin-top:24px}
+.agent-result .apply-draft{margin-top:14px}
+.actions{flex-wrap:wrap}
+#agent-question-form{margin-bottom:20px}
+#agent-question-form textarea{min-height:90px;margin-bottom:10px}

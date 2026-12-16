@@ -14,7 +14,6 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from pydantic import ValidationError
 
-from app import app
 from llm import LLMError
 from mcp_tools import PostInput, SearchInput, TagInput, ToolError, get_post, search_posts, suggest_tags
 
@@ -72,7 +71,7 @@ def dispatch(name, arguments):
         stream.write(json.dumps(log, ensure_ascii=False) + "\n")
 
     payload = {"ok": error is None, "call_id": call_id, **({"error": error} if error else {"data": data})}
-    text = app.json.dumps(payload, ensure_ascii=False)
+    text = json.dumps(payload, ensure_ascii=False, default=lambda value: value.isoformat())
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=text)],
         structuredContent=json.loads(text),

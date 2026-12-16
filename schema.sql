@@ -61,3 +61,10 @@ CREATE TABLE IF NOT EXISTS rag_turns (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS rag_turns_chat_idx ON rag_turns(chat_id, id);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  intent TEXT NOT NULL,
+  result JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

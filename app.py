@@ -1,18 +1,11 @@
 """Notice board HTTP endpoints."""
-import os
 from datetime import datetime
-from contextlib import contextmanager
-from pathlib import Path
-
-import psycopg
-from dotenv import load_dotenv
-from psycopg.rows import dict_row
 from flask import Flask, jsonify, request, send_from_directory
 from flask.json.provider import DefaultJSONProvider
+from board_db import db
 from board_queries import keyword_posts, read_post
+from board_agent import routes as agent_routes
 from rag_chat import routes as rag_routes
-
-load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
 
 app = Flask(__name__, static_folder="static")
 class BoardJSON(DefaultJSONProvider):
@@ -22,13 +15,6 @@ class BoardJSON(DefaultJSONProvider):
         return super().default(value)
 
 app.json = BoardJSON(app)
-DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://board:board@localhost:5432/board")
-
-@contextmanager
-def db():
-    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
-        yield conn
-
 def required(data, key, limit):
     value = data.get(key)
     if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
@@ -100,6 +86,7 @@ def create_comment(post_id):
     return jsonify(comment), 201
 
 app.register_blueprint(rag_routes(db, payload, required))
+app.register_blueprint(agent_routes(db, payload))
 
 if __name__ == "__main__":
     app.run(port=5000)

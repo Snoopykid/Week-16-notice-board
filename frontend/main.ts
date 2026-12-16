@@ -41,7 +41,10 @@ async function load(append:boolean){
 async function detail(id:string){
  app.innerHTML="<p>불러오는 중…</p>";
  try{const p=await api<Post>(`/api/posts/${id}`);if(location.hash!==`#/posts/${id}`)return;
- app.innerHTML=`<a class="back" href="#/">← 목록으로</a><div class="heading"><div><h1>${esc(p.title)}</h1><div class="muted">${esc(p.author)} · ${p.source_date ?? date(p.created_at)}</div></div><button class="secondary" disabled>AI 요약 · 준비 중</button></div><div class="tags">${p.tags.map(t=>`<span class="tag">#${esc(t)}</span>`).join("")}</div><div class="content">${esc(p.body)}</div>${sourceLink(p.forum_url,"포럼 원글")}${p.body_source_url!==p.forum_url?sourceLink(p.body_source_url,"본문 출처"):""}<h2>댓글</h2>${p.source_comments_status==="not_collected"?'<p class="muted">원문 댓글 미수집</p>':""}<div id="comments">${p.comments.map(commentHtml).join("")}</div><form id="comment"><label>작성자</label><input name="author" maxlength="80" required><label>댓글</label><textarea name="body" maxlength="5000" required></textarea><p class="error" role="alert"></p><button class="primary">댓글 등록</button></form>`;
+ app.innerHTML=`<a class="back" href="#/">← 목록으로</a><div class="heading"><div><h1>${esc(p.title)}</h1><div class="muted">${esc(p.author)} · ${p.source_date ?? date(p.created_at)}</div></div><button id="summarize" class="secondary">AI 요약</button></div><section id="agent-output" aria-live="polite"></section><div class="tags">${p.tags.map(t=>`<span class="tag">#${esc(t)}</span>`).join("")}</div><div class="content">${esc(p.body)}</div>${sourceLink(p.forum_url,"포럼 원글")}${p.body_source_url!==p.forum_url?sourceLink(p.body_source_url,"본문 출처"):""}<h2>댓글</h2>${p.source_comments_status==="not_collected"?'<p class="muted">원문 댓글 미수집</p>':""}<div id="comments">${p.comments.map(commentHtml).join("")}</div><form id="comment"><label>작성자</label><input name="author" maxlength="80" required><label>댓글</label><textarea name="body" maxlength="5000" required></textarea><p class="error" role="alert"></p><button class="primary">댓글 등록</button></form>`;
+ const summarize=app.querySelector<HTMLButtonElement>("#summarize")!;
+ const output=app.querySelector<HTMLElement>("#agent-output")!;
+ summarize.onclick=()=>void showAgent(output,[summarize],{intent:"thread_summary",post_id:p.id});
  const form=app.querySelector<HTMLFormElement>("#comment")!;
  form.onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form));const error=form.querySelector<HTMLElement>(".error")!;try{const c=await api<CommentEntry>(`/api/posts/${id}/comments`,json(data));app.querySelector("#comments")!.insertAdjacentHTML("beforeend",commentHtml(c));form.reset();error.textContent="";}catch(err){error.textContent=(err as Error).message;}};
  }catch(e){app.innerHTML=`<a class="back" href="#/">← 목록으로</a><p class="error">${esc((e as Error).message)}</p>`;}
@@ -53,8 +56,72 @@ function sourceLink(value:string|undefined, label:string){
  return `<p><a class="back" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${label} ↗</a></p>`;
 }
 function commentHtml(c:CommentEntry){return `<div class="comment"><b>${esc(c.author)}</b> <small class="muted">${date(c.created_at)}</small><div>${esc(c.body)}</div></div>`;}
-function create(){app.innerHTML=`<a class="back" href="#/">← 목록으로</a><h1>새 글 작성</h1><p class="subtitle">질문이나 배움의 기록을 남겨 주세요.</p><form id="create"><label>제목</label><input name="title" maxlength="200" required><label>작성자</label><input name="author" maxlength="80" required><label>본문</label><textarea name="body" maxlength="20000" required></textarea><label>태그</label><input name="tags" placeholder="쉼표로 구분해 입력"><p class="error" role="alert"></p><div class="actions"><button class="primary">게시글 저장</button><a class="secondary" href="#/">취소</a></div></form>`;
+function create(){app.innerHTML=`<a class="back" href="#/">← 목록으로</a><h1>새 글 작성</h1><p class="subtitle">질문이나 배움의 기록을 남겨 주세요.</p><form id="create"><label>제목</label><input name="title" maxlength="200" required><label>작성자</label><input name="author" maxlength="80" required><label>본문</label><textarea name="body" maxlength="20000" required></textarea><label>태그</label><input name="tags" placeholder="쉼표로 구분해 입력"><p class="error" role="alert"></p><div class="actions"><button class="primary">게시글 저장</button><button type="button" id="check-draft" class="secondary">AI로 점검</button><button type="button" id="tag-draft" class="secondary">제목·태그 추천</button><a class="secondary" href="#/">취소</a></div></form><section id="agent-output" aria-live="polite"></section>`;
  const f=app.querySelector<HTMLFormElement>("#create")!;f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));try{const r=await api<{id:number}>("/api/posts",json({...d,tags:String(d.tags).split(",")}));location.hash=`#/posts/${r.id}`;}catch(err){f.querySelector<HTMLElement>(".error")!.textContent=(err as Error).message;}};
+ const output=app.querySelector<HTMLElement>("#agent-output")!;
+ const check=app.querySelector<HTMLButtonElement>("#check-draft")!;
+ const tags=app.querySelector<HTMLButtonElement>("#tag-draft")!;
+ const title=f.elements.namedItem("title") as HTMLInputElement;
+ const body=f.elements.namedItem("body") as HTMLTextAreaElement;
+ const tagInput=f.elements.namedItem("tags") as HTMLInputElement;
+ function draft(intent:string){
+   if(!body.value.trim()){output.textContent="점검할 본문을 입력해 주세요.";body.focus();return;}
+   void showAgent(output,[check,tags],{intent,title:title.value,body:body.value},result=>{
+     if(result.title) title.value=result.title;
+     if(result.tags.length) tagInput.value=result.tags.join(", ");
+   });
+ }
+ check.onclick=()=>draft("duplicate_check");
+ tags.onclick=()=>draft("writing_help");
+}
+
+type AgentResult = {intent:string;answer:string;duplicate_risk:string;recommendation:string;
+  title:string;tags:string[];sources:{post_id:number;title:string}[];
+  used_source_ids:number[];tools:string[];logs:{stage:string;status:string;duration_ms:number;error_code?:string}[]};
+const risks:Record<string,string>={low:"낮음",possible:"유사 주제 있음",high:"높음",unknown:"판단 보류"};
+const suggestions:Record<string,string>={new_post:"새 글 작성",comment:"기존 글에 댓글 작성",review:"관련 글을 읽고 판단"};
+
+async function showAgent(output:HTMLElement, buttons:HTMLButtonElement[], input:unknown,
+                         apply?:(result:AgentResult)=>void){
+  buttons.forEach(button=>{button.disabled=true;});
+  output.textContent="게시판 도구를 실행하고 있습니다.";
+  try{
+    const result=await api<AgentResult>("/api/agent/run",json(input));
+    if(!output.isConnected)return;
+    const items=result.sources.map(source=>`<li><a href="#/posts/${source.post_id}"${apply ? ' target="_blank" rel="noopener"' : ""}>${esc(source.title)}</a>
+      ${result.used_source_ids.includes(source.post_id) ? '<small>답변 근거</small>' : ""}</li>`).join("");
+    const logs=result.logs.map(log=>`<li>${esc(log.stage)} · ${esc(log.status)} · ${log.duration_ms}ms${log.error_code ? " · "+esc(log.error_code) : ""}</li>`).join("");
+    output.innerHTML=`<article class="chat-turn agent-result">
+      <h2>AI 결과</h2>
+      ${result.intent==="duplicate_check" ? `<p><b>중복 가능성</b> ${esc(risks[result.duplicate_risk])} · <b>다음 행동</b> ${esc(suggestions[result.recommendation])}</p>` : ""}
+      <p class="chat-answer">${esc(result.answer)}</p>
+      ${result.title ? `<p><b>추천 제목</b> ${esc(result.title)}</p>` : ""}
+      ${result.tags.length ? `<p><b>추천 태그</b> ${result.tags.map(tag=>"#"+esc(tag)).join(" ")}</p>` : ""}
+      ${items ? `<h3>관련 게시글</h3><ul class="chat-sources">${items}</ul>` : ""}
+      <p><b>사용한 도구</b> ${result.tools.map(esc).join(" → ")}</p>
+      <details class="chat-logs"><summary>Agent 작업 기록</summary><ol>${logs}</ol></details>
+      ${apply && (result.title || result.tags.length) ? '<button type="button" class="secondary apply-draft">제목·태그 적용</button>' : ""}
+    </article>`;
+    if(apply)output.querySelector<HTMLButtonElement>(".apply-draft")?.addEventListener("click",()=>apply(result));
+  }catch(error){
+    output.textContent=(error as Error).message;
+  }finally{
+    buttons.forEach(button=>{button.disabled=false;});
+  }
+}
+
+function agentPage(){
+  app.innerHTML=`<section class="chat-page"><h1>게시판 Agent</h1><form id="agent-question-form">
+    <label for="agent-question">게시판 질문</label><textarea id="agent-question" rows="3" maxlength="1000" required></textarea>
+    <button class="primary">질문 보내기</button></form><section id="agent-output" aria-live="polite"></section></section>`;
+  const form=app.querySelector<HTMLFormElement>("#agent-question-form")!;
+  const question=form.querySelector<HTMLTextAreaElement>("textarea")!;
+  const button=form.querySelector<HTMLButtonElement>("button")!;
+  const output=app.querySelector<HTMLElement>("#agent-output")!;
+  form.onsubmit=event=>{
+    event.preventDefault();
+    if(question.value.trim())void showAgent(output,[button],{intent:"board_qa",question:question.value});
+  };
 }
 type ChatSummary = {id:number;title:string};
 type ChatSource = {post_id:number;title:string;url:string;uses_test_comment?:boolean};
@@ -151,6 +218,7 @@ async function chatPage(chatId?:number){
 
 function route(){version++;loading=false;wheelCount=0;const hash=location.hash||"#/";
   if(hash==="#/chat")void chatPage();
+  else if(hash==="#/agent")agentPage();
   else if(/^#\/chat\/\d+$/.test(hash))void chatPage(Number(hash.split("/").pop()));
   else if(hash==="#/new")create();
   else if(/^#\/posts\/\d+$/.test(hash))detail(hash.split("/").pop()!);

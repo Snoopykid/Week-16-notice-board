@@ -1,4 +1,4 @@
-# 학습 포럼 — Day 1
+# 학습 포럼
 
 Flask, PostgreSQL, 바닐라 TypeScript와 fetch로 만드는 학습 게시판입니다. Day 2는 OpenAI 연결과 pgvector용 RAG 문서 색인, Day 3는 색인을 이용한 브라우저 질의응답을 다룹니다.
 
@@ -22,7 +22,7 @@ npm run build
 
 ## 화면과 API
 
-게시판 목록에서 제목·본문·작성자 검색, 태그 필터와 20개 단위 더 보기를 사용할 수 있습니다. 목록 끝에서 아래 휠을 2회 시도해도 다음 글이 표시됩니다. 글 작성과 상세·댓글 화면을 제공합니다. 작성자는 인증되지 않은 표시 이름이며 대화와 AI 요약 버튼은 준비 중입니다.
+게시판 목록에서 제목·본문·작성자 검색과 태그 필터를 사용할 수 있습니다. 더 보기 또는 목록 끝에서 휠을 두 번 내리면 다음 20개 글이 표시됩니다. 작성 화면의 **AI로 점검**은 유사 글과 제목·태그를 제안합니다. 상세 화면의 **AI 요약**은 본문과 댓글을 요약합니다. 사이드바에는 출처를 기록하는 RAG 채팅과 별도의 도구 기반 **게시판 Agent**가 있습니다. 작성자는 로그인 없이 입력한 표시 이름입니다.
 
 | Method | 경로 | 기능 |
 | --- | --- | --- |
@@ -30,6 +30,10 @@ npm run build
 | GET | `/api/posts/<id>` | 게시글과 댓글 |
 | POST | `/api/posts` | 글 작성: title, body, author, tags 배열 |
 | POST | `/api/posts/<id>/comments` | 댓글 작성: author, body |
+| GET | `/api/rag/scope` | 현재 D 색인의 검색 범위 |
+| GET | `/api/rag/chats`, `/api/rag/chats/<id>` | 이전 대화 목록과 상세 |
+| POST | `/api/rag/ask` | 출처 있는 RAG 대화 |
+| POST | `/api/agent/run` | 자료 질문, 중복 검토, 제목·태그 제안, 글·댓글 요약 |
 
 자세한 과제 목표는 [과제 요약](docs/assignment-overview.md), 일차별 계획은 [Day 1 목표](docs/goals/day-1.md)를 참고하세요.
 
@@ -41,33 +45,9 @@ npm run build
 
 DB가 실행 중이고 시드가 입력된 상태에서 `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`를 실행합니다. 설치된 Chrome을 사용하는 화면 점검은 `.\.venv\Scripts\python.exe -m tests.browser_smoke`로 실행합니다.
 
-## 16주차 발표 내용
+## 데이터 구조
 
-• 프로젝트 소개
-
-• 사용 기술
-
-• 실행 방법과 환경 변수
-
-• 웹 화면 설명
-
-• API 목록
-
-• 데이터 구조
-
-• RAG 구현 방식
-
-• MCP tool 목록
-
-• Agent 처리 흐름
-
-• 통합 시나리오 실행 결과
-
-• 테스트 질문 5개와 결과
-
-• 구현하며 배운 점
-
-• 한계점과 개선 아이디어
+`posts`와 `comments`에는 게시판 데이터가, `tags`와 `post_tags`에는 태그가 저장됩니다. `imported_posts`는 게시글 ID를 원문과 연결합니다. `rag_openai_chunks`는 글 ID별 색인 청크와 벡터를, `rag_chats`와 `rag_turns`는 출처와 작업 기록을 포함한 대화를 보관합니다. `agent_runs`는 요청 유형과 응답, 호출한 도구 및 실행 기록을 보관합니다.
 
 ## Day 2 · 연결과 게시글 색인
 
@@ -135,3 +115,36 @@ Get-Content -Tail 13 ignore/mcp-calls.jsonl
 ```
 
 로컬 stdio 검증에서 도구 목록과 13회 호출을 확인했습니다. 키워드·기간·태그 필터, 의미 검색, 글 상세, 합성 초안 태그 추천, 입력 오류, 없는 글, API 키가 비어 있을 때의 외부 요청 오류를 검증했습니다. 의미 검색과 정상 태그 추천은 실제 OpenAI API를 사용했습니다.
+
+## Day 5 · 게시판 Agent
+
+스키마를 갱신하고 프런트엔드를 빌드한 다음 Flask를 실행합니다.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 rag_index.py --init
+npm run build
+.\.venv\Scripts\python.exe -X utf8 app.py
+```
+
+`POST /api/agent/run`은 `question`, `title`, `body`, `post_id`를 작업에 맞게 받습니다. `intent`에 `board_qa`, `duplicate_check`, `writing_help`, `thread_summary`를 지정하거나 생략해 자동 분류를 사용합니다. Agent는 Day 4 MCP 서버와 동일한 호출 처리기와 입력 검증을 프로세스 내에서 사용합니다. 한 요청당 도구는 최대 4회 실행하며 동일한 도구와 입력의 반복을 차단합니다. 도구 실패는 최종 답변과 실행 기록에 표시됩니다.
+
+**시연 순서**는 새 글 작성 → 초안 입력 → AI로 점검 → 중복 가능성·권고 행동·관련 글·제목·태그·사용 도구 확인 → 필요하면 제목·태그 적용 → 게시글 저장입니다. 관련 글은 새 탭에서 열립니다. 도구는 조회와 제안만 수행하며 마지막 저장 버튼을 누르면 게시글이 생성됩니다.
+
+### 통합 검증
+
+합성 글과 댓글을 넣은 임시 PostgreSQL에서 실제 Luna·임베딩·Chrome으로 검증합니다. 테스트 글과 대화는 임시 DB를 정리할 때 제거됩니다.
+
+| 테스트 요청 | 확인 항목 |
+| --- | --- |
+| 오로라 관측 장치의 저장 간격 질문을 새 글로 올려도 될까? | 유사 글과 상세 조회, 제목·태그 및 게시 방식 제안, 사용 도구, 사용자가 직접 저장 |
+| 오로라 관측 장치 초안의 제목과 태그를 추천해 줘 | 태그 추천 도구 호출과 제안 표시 |
+| 오로라 관측 장치 글과 댓글을 요약해 줘 | 상세 조회와 댓글의 교정 카드 제안 요약 |
+| 오로라 관측 장치는 몇 분마다 기록을 저장하나요? | 7분이라는 답과 근거 게시글 |
+| 이번 주 토요일 달 표면 식당 예약 전화번호는? | 자동 분류와 근거 부족 응답 |
+
+```powershell
+$env:PYTHONPATH = (Get-Location).Path
+.\.venv\Scripts\python.exe -X utf8 tests/agent_smoke.py
+```
+
+검색된 후보의 점수는 중복 판정 확률이 아니다. 게시글 상세를 확인해 같은 주제와 같은 질문을 구별하고, 근거를 검증할 수 없으면 판단을 보류한다. 현재 검색은 색인된 글 범위에 한정되며 작성자 순위 같은 전수 집계는 별도 기능이 필요하다. 긴 글과 댓글은 생성 입력에서 일부만 사용하며, OpenAI 호출이 실패할 수 있다. 저장은 사용자가 결정하고, 로컬 게시판의 표시 이름과 대화에는 로그인 기반 사용자 구분이 적용되지 않는다.
