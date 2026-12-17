@@ -1,0 +1,61 @@
+{# 오른쪽 사이드바의 AI 도우미 질문 답변. #}
+<div id="ask-panel" class="ask-panel">
+  <div class="ask-log">
+    <div id="ask-intro" class="ask-intro">
+      <img src="{{ url_for('static', filename='img/geuri.svg') }}" alt="" width="96" height="96">
+      <p class="typo-headline1">그리 AI 도우미예요<br>무엇을 도와드릴까요?</p>
+      <p class="typo-label2 muted">게시판 글을 근거로 답해요.</p>
+    </div>
+    <p id="ask-question" class="ask-question typo-body2" hidden></p>
+    {# 그리의 답은 메신저처럼 왼쪽 그리, 오른쪽에 "그리 AI", 그 아래 내용으로 보여준다. #}
+    <div id="ask-loading" class="ask-message" role="status" hidden>
+      <picture class="ask-avatar">
+        <source media="(prefers-reduced-motion: reduce)" srcset="{{ url_for('static', filename='img/geuri.svg') }}">
+        <img src="{{ url_for('static', filename='img/geuri-loading.svg') }}" alt="" width="40" height="40">
+      </picture>
+      <div class="ask-message-body">
+        <div class="ask-message-head"><span class="ask-name typo-label1">그리 AI</span></div>
+        <p class="typo-body2 muted">찾는 중이에요...</p>
+      </div>
+    </div>
+    <div id="ask-error" class="check-block" role="alert" hidden>
+      <div class="error typo-body2"></div>
+      <button type="button" class="btn btn-secondary typo-label1"><i class="icon" data-icon="refresh"></i>다시 시도</button>
+    </div>
+    <div id="ask-result" class="ask-message" aria-live="polite" hidden>
+      <img id="ask-geuri" class="ask-avatar" alt="" width="40" height="40"
+           data-still="{{ url_for('static', filename='img/geuri.svg') }}"
+           data-play="{{ url_for('static', filename='img/geuri-answer.svg') }}">
+      <div class="ask-message-body check-result">
+      <div class="ask-message-head">
+        <span class="ask-name typo-label1">그리 AI</span>
+        <span id="ask-route" class="typo-caption1 muted" hidden></span>
+      </div>
+      <div id="ask-answer" class="answer typo-body2"></div>
+      <section id="ask-sources" hidden>
+        <h2 class="typo-label1">참고한 글</h2>
+        <ul class="check-links typo-body2"></ul>
+      </section>
+      <section id="ask-failures" hidden>
+        <h2 class="typo-label1">실패한 작업</h2>
+        <div class="error typo-body2"></div>
+      </section>
+      <details id="ask-tools" class="tool-details" hidden>
+        <summary class="typo-label1"><i class="icon" data-icon="chevron-right"></i>사용한 tool 보기</summary>
+        <div class="tags"></div>
+      </details>
+      </div>
+    </div>
+  </div>
+  <div class="ask-dock">
+    <div class="ask-examples" role="group" aria-label="예시 질문">
+      <button type="button" class="ask-example typo-body2">프로세스와 스레드 차이를 설명한 글을 찾아줘</button>
+      <button type="button" class="ask-example typo-body2">버디 시스템의 단점을 다룬 글을 찾아줘</button>
+      <button type="button" class="ask-example typo-body2">임베딩 모델 교체 방법이 나온 글을 찾아줘</button>
+    </div>
+    <form id="ask-form" class="ask-composer">
+      <textarea id="ask-input" class="typo-body1" rows="2" maxlength="1000" aria-label="질문" placeholder="게시판에 물어보기" required></textarea>
+      <button class="ask-send" type="submit" aria-label="질문하기"><i class="icon" data-icon="arrow-left"></i></button>
+    </form>
+  </div>
+</div>

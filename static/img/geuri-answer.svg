@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="446" height="446" viewBox="20 20 446 446" fill="none">
+<style>
+/* 0.5초 대기 후 1.4초 동안: 움츠림(~18%) → 도약(~45%) → 낙하(~66%) → 착지 → 안정 */
+  .play * { animation-duration: 1.4s; animation-delay: .1s; animation-fill-mode: both; }
+  .jump { animation-name: jump; }
+  .crouch { transform-origin: 243px 303px; animation-name: crouch; }
+  .land { transform-origin: 243px 370px; animation-name: land; }
+  .body { transform-origin: 243px 217px; animation-name: body; }
+  .orb-start { animation-name: fade-out; }
+  .orb-end { animation-name: fade-in; }
+  .eye-left { transform-box: fill-box; transform-origin: center; animation-name: eye-left; }
+  .eye-pill { transform-box: fill-box; transform-origin: center; animation-name: eye-pill; }
+  .eye-wink { transform-box: fill-box; transform-origin: center; animation-name: eye-wink; }
+
+  @keyframes jump {
+    0%, 18% { transform: translateY(0); animation-timing-function: cubic-bezier(.2,.7,.4,1); }
+    45% { transform: translateY(-62px); animation-timing-function: cubic-bezier(.6,0,.8,.4); }
+    66%, 100% { transform: translateY(0); } }
+  @keyframes crouch {
+    0% { transform: scale(1); } 16% { transform: scale(1.16,.8); } 28% { transform: scale(.88,1.14); }
+    45%, 100% { transform: scale(1); } }
+  @keyframes land {
+    0%, 62% { transform: scale(1); } 70% { transform: scale(1.12,.86); } 82% { transform: scale(.95,1.06); }
+    91% { transform: scale(1.02,.98); } 100% { transform: scale(1); } }
+  @keyframes body {
+    0%, 28% { opacity: 0; transform: scale(.76); } 40% { opacity: 1; }
+    50% { opacity: 1; transform: scale(1.07); } 60%, 100% { opacity: 1; transform: scale(1); } }
+  @keyframes fade-out { 0%, 32% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  @keyframes fade-in { 0%, 32% { opacity: 0; } 50%, 100% { opacity: 1; } }
+  /* 왼눈: 14.5x31.4 → 21.3x46 (1.463배), 중심 (219.3,191.7) → (213.4,202) */
+  @keyframes eye-left {
+    0%, 34% { transform: translate(0,0) scale(1); } 50% { transform: translate(-5.9px,10.3px) scale(1.62); }
+    60%, 100% { transform: translate(-5.9px,10.3px) scale(1.463); } }
+  @keyframes eye-pill {
+    0%, 34% { opacity: 1; transform: translate(0,0) scale(1); } 46%, 100% { opacity: 0; transform: translate(14px,9px) scale(.5); } }
+  @keyframes eye-wink {
+    0%, 34% { opacity: 0; transform: scale(.4); } 46% { opacity: 1; transform: scale(1.15); }
+    62%, 100% { opacity: 1; transform: scale(1); } }
+
+  @media (prefers-reduced-motion: reduce) { .play * { animation-duration: 1ms; animation-delay: 0s; } }
+</style>
+<circle cx="243" cy="243" r="223" fill="#05D182"/><g transform="translate(243 243) scale(.8) translate(-243 -243)">
+<defs>
+<filter id="geuri-blur" x="129.6" y="103.1" width="226.8" height="226.8" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feGaussianBlur stdDeviation="13.45"/></filter>
+<filter id="geuri-noise" x="93.9" y="70.9" width="298.2" height="335.81" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="11.05" result="effect1_foregroundBlur_2_8"/>
+<feTurbulence type="fractalNoise" baseFrequency="0.52631580829620361 0.52631580829620361" stitchTiles="stitch" numOctaves="3" result="noise" seed="2834" />
+<feColorMatrix in="noise" type="luminanceToAlpha" result="alphaNoise" />
+<feComponentTransfer in="alphaNoise" result="coloredNoise1">
+<feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "/>
+</feComponentTransfer>
+<feComposite operator="in" in2="effect1_foregroundBlur_2_8" in="coloredNoise1" result="noise1Clipped" />
+<feFlood flood-color="rgba(255, 255, 255, 0.3)" result="color1Flood" />
+<feComposite operator="in" in2="noise1Clipped" in="color1Flood" result="color1" />
+<feMerge result="effect2_noise_2_8">
+<feMergeNode in="effect1_foregroundBlur_2_8" />
+<feMergeNode in="color1" />
+</feMerge>
+</filter>
+<linearGradient id="geuri-orb-end" x1="243" y1="159.5" x2="243" y2="279.5" gradientUnits="userSpaceOnUse"><stop stop-color="white"/><stop offset="1" stop-color="#09CE82"/></linearGradient>
+<linearGradient id="geuri-orb-start" x1="243" y1="180" x2="243" y2="279.5" gradientUnits="userSpaceOnUse"><stop stop-color="white"/><stop offset="1" stop-color="#1ACD88"/></linearGradient>
+<path id="geuri-shape" d="M243 117C303.199 117 352 161.98 352 217.466C352 221.023 351.799 224.538 351.407 228H351.5V305.771C351.5 325.949 344.252 345.455 331.077 360.737C323.435 369.602 309.303 368.156 303.613 357.928L297.519 346.972C289.515 332.582 268.646 332.891 260.643 347.281C253.02 360.986 232.98 360.986 225.357 347.281C217.354 332.891 196.485 332.582 188.481 346.972L182.387 357.928C176.697 368.156 162.565 369.602 154.923 360.737C141.748 345.455 134.5 325.949 134.5 305.771V228H134.593C134.201 224.538 134 221.023 134 217.466C134 161.98 182.801 117 243 117Z"/>
+<mask id="geuri-outside" maskUnits="userSpaceOnUse" x="114" y="97" width="258" height="290" fill="black"><rect fill="white" x="114" y="97" width="258" height="290"/><use href="#geuri-shape"/></mask>
+</defs>
+<g class="play" id="geuri">
+<g class="jump"><g class="crouch"><g class="land">
+  <g class="body">
+    <use href="#geuri-shape" fill="#05D182"/>
+    <path d="M243 117C303.199 117 352 161.98 352 217.466C352 221.023 351.799 224.538 351.407 228H351.5V305.771C351.5 325.949 344.252 345.455 331.077 360.737C323.435 369.602 309.303 368.156 303.613 357.928L297.519 346.972C289.515 332.582 268.646 332.891 260.643 347.281C253.02 360.986 232.98 360.986 225.357 347.281C217.354 332.891 196.485 332.582 188.481 346.972L182.387 357.928C176.697 368.156 162.565 369.602 154.923 360.737C141.748 345.455 134.5 325.949 134.5 305.771V228H134.593C134.201 224.538 134 221.023 134 217.466C134 161.98 182.801 117 243 117Z" stroke-width="40" stroke="white" mask="url(#geuri-outside)"/>
+  </g>
+  <g class="orb-end"><circle cx="243" cy="216.5" r="86.5" fill="url(#geuri-orb-end)" filter="url(#geuri-blur)"/></g>
+  <g class="orb-start"><circle cx="243" cy="216.5" r="86.5" fill="url(#geuri-orb-start)" filter="url(#geuri-blur)"/></g>
+  <rect class="eye-left" x="212" y="176" width="14.5454" height="31.4181" rx="7.2727" fill="white"/>
+  <rect class="eye-pill" x="250" y="176" width="14.5454" height="31.4181" rx="7.2727" fill="white"/>
+  <path class="eye-wink" d="M279.621 180.008C283.218 177.931 287.818 179.163 289.894 182.76C291.971 186.357 290.738 190.957 287.141 193.034L273.157 201.106L287.141 209.181C290.738 211.257 291.97 215.857 289.893 219.454C287.817 223.051 283.217 224.284 279.62 222.207L254.762 207.854C252.279 206.421 250.922 203.785 251.003 201.107C250.922 198.429 252.279 195.793 254.762 194.359L279.621 180.008Z" fill="white"/>
+  <g class="body"><g filter="url(#geuri-noise)"><path d="M243 111C302.43 111 350.749 156.412 351.974 212.874H352V304.57C352 324.482 345.402 343.832 333.239 359.597C325.115 370.126 308.773 368.526 302.847 356.62L297.237 345.351C289.878 330.567 268.788 330.567 261.429 345.351L260.904 346.404C253.545 361.188 232.454 361.188 225.095 346.404L224.57 345.351C217.211 330.567 196.121 330.567 188.762 345.351L183.152 356.62C177.226 368.526 160.885 370.126 152.761 359.597C140.597 343.832 134 324.482 134 304.57V212.874H134.025C135.25 156.412 183.57 111 243 111Z" stroke-width="36" stroke="white"/></g></g>
+</g></g></g>
+</g>
+</g></svg>
